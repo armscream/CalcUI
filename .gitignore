@@ -21,9 +21,11 @@ docs/api/
 #* Editor and OS noise
 .vscode/
 .idea/
-tools/
 .DS_Store
 .kilo/
 Thumbs.db
 __pycache__/
+
+#* Scratch scripts kept next to the development tools
+tools/*.py
 docs/other
