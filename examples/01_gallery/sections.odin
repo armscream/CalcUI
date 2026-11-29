@@ -8,6 +8,7 @@ package main
 import "core:fmt"
 import "core:math"
 import GUI "../../src/GUI"
+import NodeGraph "../../src/GUI/NodeGraph"
 
 
 //* The colours that the sections share.
@@ -2014,6 +2015,19 @@ Section_Heavy :: proc(parent: GUI.Widget_ID) -> f32 {
 	GUI.chart_add_series(g, chart, "Monday", {12, 18, 9, 24, 15}, GUI.RGBA(0.25, 0.62, 1.0, 1))
 	GUI.chart_add_series(g, chart, "Tuesday", {8, 14, 12, 19, 11}, GUI.RGBA(0.95, 0.55, 0.20, 1))
 	GUI.chart_set_labels(g, chart, {"Mon", "Tue", "Wed", "Thu", "Fri"})
+
+	graph := NodeGraph.Make_Node_Graph(
+		g,
+		panel,
+		NodeGraph.Node_Graph_Opts{
+			Base_Opts = NodeGraph.Base_Opts{name = "node_graph", preset = .Top_Left, offsets = Place(rows, 1, 0, COLUMN_WIDTH, 170), tooltip = "Node Graph"},
+		},
+	)
+	first := NodeGraph.node_graph_add_node(g, graph, "Read", NodeGraph.Vec2{30, 30})
+	second := NodeGraph.node_graph_add_node(g, graph, "Shape", NodeGraph.Vec2{150, 100})
+	out_port := NodeGraph.node_graph_add_port(g, graph, first, "out", .Output)
+	in_port := NodeGraph.node_graph_add_port(g, graph, second, "in", .Input)
+	NodeGraph.node_graph_connect(g, graph, first, out_port, second, in_port)
 
 	canvas := GUI.Make_Canvas(
 		g,

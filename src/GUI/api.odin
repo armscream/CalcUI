@@ -778,6 +778,7 @@ Texture :: Core.Texture
 Texture_ID :: Core.Texture_ID
 Texture_Load_File :: Core.Texture_Load_File
 texture_from_pixels :: Core.texture_from_pixels
+texture_from_png :: Core.texture_from_png
 texture_update :: Core.texture_update
 Texture_Rect_Data :: Core.Texture_Rect_Data
 Texture_Rect_Opts :: Core.Texture_Rect_Opts

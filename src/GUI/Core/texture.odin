@@ -28,6 +28,19 @@ texture_update :: proc(g: ^GUI, texture: Texture, pixels: []u8) -> bool {
 	return true
 }
 
+//* Returns one channel of an image sample as 8 bits. The loader hands back
+//* 16 bit samples in native order, so the high byte is the 8 bit value.
+image_sample :: proc(source: []u8, index, bytes: int) -> u8 {
+	if bytes == 2 {
+		when ODIN_ENDIAN == .Little {
+			return source[index * 2 + 1]
+		} else {
+			return source[index * 2]
+		}
+	}
+	return source[index]
+}
+
 texture_from_png :: proc(g: ^GUI, data: []u8) -> (Texture, bool) {
 	image, err := png.load_from_bytes(data)
 	if err != nil {return {}, false}
@@ -36,10 +49,14 @@ texture_from_png :: proc(g: ^GUI, data: []u8) -> (Texture, bool) {
 	w := image.width
 	h := image.height
 	channels := image.channels
-	if w <= 0 || h <= 0 {return {}, false}
+	if w <= 0 || h <= 0 || channels <= 0 {return {}, false}
 
-	source := image.pixels.buf[image.pixels.off:]
-	if len(source) < w * h * channels {return {}, false}
+	sample_bytes := image.depth / 8
+	if sample_bytes < 1 {sample_bytes = 1}
+	stride := channels * sample_bytes
+
+	source := image.pixels[:]
+	if len(source) < w * h * stride {return {}, false}
 
 	pixels := make([]u8, w * h * 4, context.allocator)
 	defer delete(pixels)
@@ -49,25 +66,27 @@ texture_from_png :: proc(g: ^GUI, data: []u8) -> (Texture, bool) {
 		out := i * 4
 		switch channels {
 		case 1:
-			pixels[out + 0] = 255
-			pixels[out + 1] = 255
-			pixels[out + 2] = 255
-			pixels[out + 3] = source[at]
+			grey := image_sample(source, at, sample_bytes)
+			pixels[out + 0] = grey
+			pixels[out + 1] = grey
+			pixels[out + 2] = grey
+			pixels[out + 3] = 255
 		case 2:
-			pixels[out + 0] = 255
-			pixels[out + 1] = 255
-			pixels[out + 2] = 255
-			pixels[out + 3] = source[at + 1]
+			grey := image_sample(source, at + 0, sample_bytes)
+			pixels[out + 0] = grey
+			pixels[out + 1] = grey
+			pixels[out + 2] = grey
+			pixels[out + 3] = image_sample(source, at + 1, sample_bytes)
 		case 3:
-			pixels[out + 0] = source[at + 0]
-			pixels[out + 1] = source[at + 1]
-			pixels[out + 2] = source[at + 2]
+			pixels[out + 0] = image_sample(source, at + 0, sample_bytes)
+			pixels[out + 1] = image_sample(source, at + 1, sample_bytes)
+			pixels[out + 2] = image_sample(source, at + 2, sample_bytes)
 			pixels[out + 3] = 255
 		case:
-			pixels[out + 0] = source[at + 0]
-			pixels[out + 1] = source[at + 1]
-			pixels[out + 2] = source[at + 2]
-			pixels[out + 3] = source[at + 3]
+			pixels[out + 0] = image_sample(source, at + 0, sample_bytes)
+			pixels[out + 1] = image_sample(source, at + 1, sample_bytes)
+			pixels[out + 2] = image_sample(source, at + 2, sample_bytes)
+			pixels[out + 3] = image_sample(source, at + 3, sample_bytes)
 		}
 	}
 

@@ -15,16 +15,23 @@ Interfaces can be built in code, loaded from scene files, or both. Scenes can be
 
 ## Screenshots
 
-<table>
-  <tr>
-    <td align="center"><img src="assets/calcdock.png" alt="CalcUI docking system" width="99%"></td>
-    <td align="center"><img src="assets/widgetgallery.png" alt="CalcUI widget gallery" width="99%"></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="assets/widgetgallery2.png" alt="CalcUI widget gallery" width="99%"></td>
-    <td align="center"><img src="assets/widgetgallery3.png" alt="CalcUI widget gallery" width="99%"></td>
-  </tr>
-</table>
+<details open>
+<summary><b>Docking</b></summary>
+<br>
+<img src="assets/Docking.gif" alt="CalcUI docking system" width="99%">
+</details>
+
+<details>
+<summary><b>Widget gallery</b></summary>
+<br>
+<img src="assets/Gallery.gif" alt="CalcUI widget gallery" width="99%">
+</details>
+
+<details>
+<summary><b>Theming</b></summary>
+<br>
+<img src="assets/Theming.gif" alt="CalcUI theming" width="99%">
+</details>
 
 ## Features
 
