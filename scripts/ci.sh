@@ -37,6 +37,16 @@ HAVE_SDL3=auto
 case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*)
         HAVE_SDL3=1
+        #* SDL3.dll sits next to the compiler, and Windows looks for DLLs on
+        #* PATH. The Accessibility tests and the picture tools load it when
+        #* they run, so it has to be found before the first test.
+        sdl3_dir=$(dirname "$(command -v odin)")/vendor/sdl3
+        if [ -d "$sdl3_dir" ]; then
+            PATH="$sdl3_dir:$PATH"
+            export PATH
+        else
+            echo "SDL3.dll was not found in $sdl3_dir; tests that load it may not start." >&2
+        fi
         ;;
     *)
         if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists sdl3; then
