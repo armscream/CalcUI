@@ -62,48 +62,66 @@ elif [ "${CALCUI_CI_SDL3:-}" = "1" ]; then
     HAVE_SDL3=1
 fi
 
+# Runs one step. The output still goes to the log, and a failure is repeated
+# as annotations, so the reason can be read from the run summary as well.
+ci_run() {
+    output=$(mktemp)
+    code=0
+    "$@" >"$output" 2>&1 || code=$?
+    cat "$output"
+    if [ "$code" -eq 0 ]; then
+        rm -f "$output"
+        return 0
+    fi
+    tail -n 8 "$output" | while IFS= read -r line; do
+        echo "::error title=$1::$line"
+    done
+    rm -f "$output"
+    exit "$code"
+}
+
 echo
 echo "== Checking src/GUI"
-odin check src/GUI -no-entry-point
+ci_run odin check src/GUI -no-entry-point
 
 echo
 echo "== Checking src/GUI/NodeGraph"
-odin check src/GUI/NodeGraph -no-entry-point
+ci_run odin check src/GUI/NodeGraph -no-entry-point
 
 echo
 echo "== Checking src/Tests"
-odin check src/Tests -no-entry-point
+ci_run odin check src/Tests -no-entry-point
 
 echo
 echo "== Testing src/Tests"
-CALCUI_BENCH_BUDGET=0 \
-CALCUI_BENCH_OUTPUT=docs/other/internalbenchmarks.md \
-CALCUI_BENCH_BUILD=minimal \
-odin test src/Tests -define:ODIN_TEST_THREADS=1
+ci_run env CALCUI_BENCH_BUDGET=0 \
+    CALCUI_BENCH_OUTPUT=docs/other/internalbenchmarks.md \
+    CALCUI_BENCH_BUILD=minimal \
+    odin test src/Tests -define:ODIN_TEST_THREADS=1
 
 echo
 echo "== Testing src/GUI/Accessibility"
-odin test src/GUI/Accessibility -define:ODIN_TEST_THREADS=1
+ci_run odin test src/GUI/Accessibility -define:ODIN_TEST_THREADS=1
 
 echo
 echo "== Checking examples/09_node_graph/blueprint"
-odin check examples/09_node_graph/blueprint -no-entry-point
+ci_run odin check examples/09_node_graph/blueprint -no-entry-point
 
 echo
 echo "== Checking examples/09_node_graph/features"
-odin check examples/09_node_graph/features -no-entry-point
+ci_run odin check examples/09_node_graph/features -no-entry-point
 
 echo
 echo "== Checking src/Platform"
-odin check src/Platform -no-entry-point
+ci_run odin check src/Platform -no-entry-point
 
 echo
 echo "== Checking src/GUI/Accessibility"
-odin check src/GUI/Accessibility -no-entry-point
+ci_run odin check src/GUI/Accessibility -no-entry-point
 
 echo
 echo "== Checking src/Backend"
-odin check src/Backend -no-entry-point
+ci_run odin check src/Backend -no-entry-point
 
 if [ "$HAVE_SDL3" = "1" ]; then
     echo
@@ -114,38 +132,38 @@ if [ "$HAVE_SDL3" = "1" ]; then
         NAME=$(basename "$EXAMPLE")
 
         echo "Building $NAME"
-        odin build "$EXAMPLE" -out:"$BIN/$NAME$EXE_EXT"
+        ci_run odin build "$EXAMPLE" -out:"$BIN/$NAME$EXE_EXT"
     done
 
     echo
     echo "== Rendering a picture"
-    SDL_VIDEODRIVER=dummy odin run tools/shot -- "$BIN/shot.png"
+    ci_run env SDL_VIDEO_DRIVER=dummy odin run tools/shot -- "$BIN/shot.png"
 
     if [ ! -s "$BIN/shot.png" ]; then
-        echo "The picture was not written." >&2
+        echo "::error::the picture was not written to $BIN/shot.png" >&2
         exit 1
     fi
 
     echo
     echo "== Rendering the node graph picture"
-    SDL_VIDEODRIVER=dummy odin run tools/shot_node_graph -- "$BIN/shot_node_graph.png"
+    ci_run env SDL_VIDEO_DRIVER=dummy odin run tools/shot_node_graph -- "$BIN/shot_node_graph.png"
 
     if [ ! -s "$BIN/shot_node_graph.png" ]; then
-        echo "The node graph picture was not written." >&2
+        echo "::error::the node graph picture was not written to $BIN/shot_node_graph.png" >&2
         exit 1
     fi
 
     echo
     echo "== Rendering the SDF picture and checking its pixels"
-    odin run tools/shot_sdf -- "$BIN/shot_sdf.ppm"
+    ci_run odin run tools/shot_sdf -- "$BIN/shot_sdf.ppm"
 
     if [ ! -s "$BIN/shot_sdf.ppm" ]; then
-        echo "The SDF picture was not written." >&2
+        echo "::error::the SDF picture was not written to $BIN/shot_sdf.ppm" >&2
         exit 1
     fi
 
-    odin run tools/shot_sdf -- verify
-    odin run tools/shot_sdf -- parity
+    ci_run odin run tools/shot_sdf -- verify
+    ci_run odin run tools/shot_sdf -- parity
 else
     echo
     echo "== Checking the examples"
@@ -156,7 +174,7 @@ else
         NAME=$(basename "$EXAMPLE")
 
         echo "Checking $NAME"
-        odin check "$EXAMPLE"
+        ci_run odin check "$EXAMPLE"
     done
 fi
 
