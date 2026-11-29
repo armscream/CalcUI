@@ -16,9 +16,9 @@ Interfaces can be built in code, loaded from scene files, or both. Scenes can be
 ## Screenshots
 
 <details open>
-<summary><b>Docking</b></summary>
+<summary><b>Theming</b></summary>
 <br>
-<img src="assets/Docking.gif" alt="CalcUI docking system" width="99%">
+<img src="assets/Theming.gif" alt="CalcUI theming" width="99%">
 </details>
 
 <details>
@@ -28,9 +28,9 @@ Interfaces can be built in code, loaded from scene files, or both. Scenes can be
 </details>
 
 <details>
-<summary><b>Theming</b></summary>
+<summary><b>Docking</b></summary>
 <br>
-<img src="assets/Theming.gif" alt="CalcUI theming" width="99%">
+<img src="assets/Docking.gif" alt="CalcUI docking system" width="99%">
 </details>
 
 ## Features

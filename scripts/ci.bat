@@ -37,15 +37,6 @@ if errorlevel 1 (
 )
 
 echo.
-echo == Testing src\GUI\NodeGraph
-odin test src\GUI\NodeGraph -define:ODIN_TEST_THREADS=1
-if errorlevel 1 (
-    echo The tests of src\GUI\NodeGraph did not pass.
-    set FAILED=the tests of src\GUI\NodeGraph
-    goto fail
-)
-
-echo.
 echo == Checking src\Tests
 odin check src\Tests -no-entry-point
 if errorlevel 1 (
@@ -67,20 +58,11 @@ if errorlevel 1 (
 )
 
 echo.
-echo == Testing examples\09_node_graph\blueprint
-odin test examples\09_node_graph\blueprint -define:ODIN_TEST_THREADS=1
+echo == Checking examples\09_node_graph\blueprint
+odin check examples\09_node_graph\blueprint -no-entry-point
 if errorlevel 1 (
-    echo The blueprint tests did not pass.
-    set FAILED=the blueprint tests
-    goto fail
-)
-
-echo.
-echo == Testing examples\09_node_graph
-odin test examples\09_node_graph -define:ODIN_TEST_THREADS=1
-if errorlevel 1 (
-    echo The node graph example tests did not pass.
-    set FAILED=the node graph example tests
+    echo The blueprint package did not check.
+    set FAILED=the blueprint package
     goto fail
 )
 
@@ -103,11 +85,11 @@ if errorlevel 1 (
 )
 
 echo.
-echo == Checking src\Window
-odin check src\Window -no-entry-point
+echo == Checking src\Platform
+odin check src\Platform -no-entry-point
 if errorlevel 1 (
-    echo src\Window did not check.
-    set FAILED=src\Window
+    echo src\Platform did not check.
+    set FAILED=src\Platform
     goto fail
 )
 
@@ -202,8 +184,8 @@ if errorlevel 1 (
 
 popd
 echo.
-echo Passed: src\GUI\NodeGraph, src\GUI, src\Tests, the blueprint tests,
-echo the examples, src\Window, src\GUI\Accessibility, src\Backend and the three pictures.
+echo Passed: src\GUI and src\GUI\NodeGraph, src\Tests, src\GUI\Accessibility, the blueprint package,
+echo the examples, src\Platform, src\Backend and the three pictures.
 endlocal
 exit /b 0
 

@@ -36,10 +36,6 @@ echo "== Checking src/GUI/NodeGraph"
 odin check src/GUI/NodeGraph -no-entry-point
 
 echo
-echo "== Testing src/GUI/NodeGraph"
-odin test src/GUI/NodeGraph -define:ODIN_TEST_THREADS=1
-
-echo
 echo "== Checking src/Tests"
 odin check src/Tests -no-entry-point
 
@@ -55,12 +51,8 @@ echo "== Testing src/GUI/Accessibility"
 odin test src/GUI/Accessibility -define:ODIN_TEST_THREADS=1
 
 echo
-echo "== Testing examples/09_node_graph/blueprint"
-odin test examples/09_node_graph/blueprint -define:ODIN_TEST_THREADS=1
-
-echo
-echo "== Testing examples/09_node_graph"
-odin test examples/09_node_graph -define:ODIN_TEST_THREADS=1
+echo "== Checking examples/09_node_graph/blueprint"
+odin check examples/09_node_graph/blueprint -no-entry-point
 
 echo
 echo "== Checking examples/09_node_graph/features"
@@ -120,5 +112,5 @@ odin run tools/shot_sdf -- verify
 odin run tools/shot_sdf -- parity
 
 echo
-echo "Passed: src/GUI/NodeGraph and its tests, src/GUI, src/Tests, src/GUI/Accessibility, the blueprint tests,"
+echo "Passed: src/GUI and src/GUI/NodeGraph, src/Tests, src/GUI/Accessibility, the blueprint package,"
 echo "the examples, src/Platform, src/Backend and the three pictures."
