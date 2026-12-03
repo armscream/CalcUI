@@ -1,6 +1,6 @@
 //* The life of a GUI: it is made, it is fed one frame at a time, and it
 //* is given back. It knows nothing of the window or of the backend, and
-package Core
+package CalcUI_Core
 
 import "core:fmt"
 import "core:log"

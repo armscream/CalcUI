@@ -1,4 +1,4 @@
-package Core
+package CalcUI_Core
 
 import "core:math"
 

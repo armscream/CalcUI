@@ -181,6 +181,7 @@ translate_key :: proc(k: sdl.Keycode) -> GUI.Key {
 	case sdl.K_SPACE:     return .Space
 	case sdl.K_BACKSPACE: return .Backspace
 	case sdl.K_DELETE:    return .Delete
+	case sdl.K_INSERT:    return .Insert
 	case sdl.K_LEFT:      return .Left
 	case sdl.K_RIGHT:     return .Right
 	case sdl.K_UP:        return .Up
@@ -189,6 +190,18 @@ translate_key :: proc(k: sdl.Keycode) -> GUI.Key {
 	case sdl.K_END:       return .End
 	case sdl.K_PAGEUP:    return .Page_Up
 	case sdl.K_PAGEDOWN:  return .Page_Down
+	case sdl.K_F1:        return .F1
+	case sdl.K_F2:        return .F2
+	case sdl.K_F3:        return .F3
+	case sdl.K_F4:        return .F4
+	case sdl.K_F5:        return .F5
+	case sdl.K_F6:        return .F6
+	case sdl.K_F7:        return .F7
+	case sdl.K_F8:        return .F8
+	case sdl.K_F9:        return .F9
+	case sdl.K_F10:       return .F10
+	case sdl.K_F11:       return .F11
+	case sdl.K_F12:       return .F12
 	}
 	return .None
 }

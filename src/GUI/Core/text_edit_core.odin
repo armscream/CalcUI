@@ -17,7 +17,7 @@
 //* they are not kept when the program sets the text itself, because the
 //* program knows what it is doing.
 
-package Core
+package CalcUI_Core
 import "core:strings"
 import "core:unicode"
 import "core:unicode/utf8"

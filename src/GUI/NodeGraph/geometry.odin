@@ -62,10 +62,10 @@ Graph_Node_Row :: struct {
 	text:         string,
 }
 
-//* The rows of a node body, in the order they are drawn. The measurement,
-//* the drawing and the hit testing all read this one list.
-Graph_Node_Layout :: struct {
-	rows:        [48]Graph_Node_Row,
+	//* The rows of a node body, in the order they are drawn. The measurement,
+	//* the drawing and the hit testing all read this one list.
+	Graph_Node_Layout :: struct {
+		rows:        [96]Graph_Node_Row,
 	count:       int,
 	input_rows:  int,
 	output_rows: int,
@@ -73,7 +73,16 @@ Graph_Node_Layout :: struct {
 	height:      f32,
 }
 
-//* The text a pin row shows: the type of the pin, never its name. An empty
+//* The text a pin row shows: the name of the pin, never its type. An empty
+//* name falls back to the type, then to `any`.
+Graph_Port_Label :: proc(graph: ^Node_Graph, node_id: Graph_Node_ID, port_id: Graph_Port_ID) -> string {
+	port := Node_Graph_Port_Of(graph, node_id, port_id)
+	if port == nil {return "any"}
+	if len(port.name) > 0 {return port.name}
+	return Graph_Port_Type_Text(graph, node_id, port_id)
+}
+
+//* The type a pin carries, used for compatibility and for tooltips. An empty
 //* type and a wildcard type both read as `any`.
 Graph_Port_Type_Text :: proc(graph: ^Node_Graph, node_id: Graph_Node_ID, port_id: Graph_Port_ID) -> string {
 	port := Node_Graph_Port_Of(graph, node_id, port_id)
@@ -142,7 +151,7 @@ Graph_Node_Rows :: proc(graph: ^Node_Graph, node: ^Graph_Node) -> Graph_Node_Lay
 			port_id = port.id,
 			port_index = i,
 			side = side,
-			text = Graph_Port_Type_Text(graph, node.id, port.id),
+			text = Graph_Port_Label(graph, node.id, port.id),
 		}
 		if side == .Input {
 			row.row = input_row
@@ -232,7 +241,7 @@ Graph_Node_Width :: proc(graph: ^Node_Graph, node: ^Graph_Node) -> f32 {
 	output_width := f32(0)
 	for &port in node.ports {
 		if !port.alive || !port.visible {continue}
-		text := Graph_Port_Type_Text(graph, node.id, port.id)
+		text := Graph_Port_Label(graph, node.id, port.id)
 		width := f32(len(text)) * metrics.pin_font_size * GRAPH_CHAR_WIDTH
 		if Graph_Port_Direction_Side(&port) == .Input {
 			input_width = max(input_width, width)

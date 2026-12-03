@@ -3,7 +3,7 @@
 //* rects the drop would produce, so the preview shows the result and not
 //* a guess.
 
-package Core
+package CalcUI_Core
 //* == drop types ==
 //*   - Split: the container becomes a split and the panel is one of its
 //*     slices. The container keeps its own type and contents, so
@@ -16,6 +16,8 @@ package Core
 TAB_BAR_HEIGHT :: 24
 //* The padding around the text of a tab, in pixels.
 TAB_PADDING :: 10
+//* The size of the close cross drawn in a closable tab, in pixels.
+TAB_CLOSE_SIZE :: 12
 //* How far from the edge of a container a drop still counts as "on that
 //* edge", as a fraction of the container's size.
 DOCK_EDGE_FRACTION :: 0.25
@@ -101,7 +103,65 @@ tab_button_width :: proc(g: ^GUI, w: ^Widget) -> f32 {
 	label := w.name
 	if label == "" { label = "Tab" }
 	size := Font_Measure(g, Font_Of(g, w), label)
-	return size.x + TAB_PADDING * 2
+	extra := f32(0)
+	if w.tab_closable { extra = TAB_CLOSE_SIZE + 2 }
+	return size.x + TAB_PADDING * 2 + extra
+}
+
+//* The room of the close cross of a tab button. It is the right end of the
+//* button, so the same rect draws the cross and takes its click.
+tab_close_rect :: proc(button: Rect) -> Rect {
+	return Rect {
+		x = button.x + button.w - TAB_CLOSE_SIZE - 4,
+		y = button.y + (button.h - TAB_CLOSE_SIZE) * 0.5,
+		w = TAB_CLOSE_SIZE,
+		h = TAB_CLOSE_SIZE,
+	}
+}
+
+//* tab_set_closable gives a tab child a close cross. A container reports the
+//* press through `tab_container_take_close`; it never removes the tab itself.
+tab_set_closable :: proc(g: ^GUI, id: Widget_ID, closable: bool) {
+	w := Widget_Get(g, id)
+	if w == nil { return }
+	if w.tab_closable == closable { return }
+	w.tab_closable = closable
+	invalidate(g, id, Dirty_Flags{.Measure, .Arrange, .Visual, .Hit})
+}
+
+//* tab_request_close records a close press on one tab of a host. The owner
+//* takes it with `tab_container_take_close`.
+tab_request_close :: proc(g: ^GUI, host, tab: Widget_ID) {
+	host_widget := Widget_Get(g, host)
+	if host_widget == nil { return }
+	index := 0
+	child := host_widget.first_child
+	for child != INVALID_WIDGET_ID {
+		if child == tab { break }
+		c := Widget_Get(g, child)
+		if c == nil { return }
+		index += 1
+		child = c.next_sibling
+	}
+	#partial switch &d in host_widget.data {
+	case Tab_Container_Data:
+		d.close_requested = index
+	}
+	invalidate(g, host, Dirty_Flags{.Visual})
+}
+
+//* tab_container_take_close returns the index of the tab whose close cross was
+//* pressed since the last call, or -1.
+tab_container_take_close :: proc(g: ^GUI, id: Widget_ID) -> int {
+	w := Widget_Get(g, id)
+	if w == nil { return -1 }
+	#partial switch &d in w.data {
+	case Tab_Container_Data:
+		index := d.close_requested
+		d.close_requested = -1
+		return index
+	}
+	return -1
 }
 
 //* The buttons of a tab host's strip, in child order. The strip runs
@@ -880,7 +940,7 @@ apply_swap :: proc(g: ^GUI, panel: Widget_ID, plan: Dock_Plan) {
 set_active_tab :: proc(g: ^GUI, tabs, tab: Widget_ID) {
 	w := Widget_Get(g, tabs)
 	if w == nil { return }
-	if w.type != .Tabs { return }
+	if w.type != .Tabs && w.type != .TabContainer { return }
 
 	index := 0
 	child := w.first_child
@@ -888,7 +948,12 @@ set_active_tab :: proc(g: ^GUI, tabs, tab: Widget_ID) {
 		c := Widget_Get(g, child)
 		if c == nil { break }
 		if child == tab {
-			w.data = Tabs_Data{active = index}
+			#partial switch &d in w.data {
+			case Tabs_Data:
+				d.active = index
+			case Tab_Container_Data:
+				d.active = index
+			}
 			//* Another tab is showing now: the one that was showing
 			//* keeps no geometry, and the one that is showing now
 			//* takes the place.
@@ -1004,7 +1069,10 @@ find_tab_strip :: proc(g: ^GUI, id: Widget_ID, p: Vec2) -> Widget_ID {
 	}
 	if found != INVALID_WIDGET_ID { return found }
 
-	if w.type == .Tabs && rect_contains(tab_bar_rect(w), p.x, p.y) { return id }
+	if (w.type == .Tabs || w.type == .TabContainer) &&
+	   rect_contains(tab_bar_rect(w), p.x, p.y) {
+		return id
+	}
 	return INVALID_WIDGET_ID
 }
 

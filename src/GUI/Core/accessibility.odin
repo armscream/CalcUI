@@ -4,7 +4,7 @@
 //* widgets it is tied to. The core keeps the metadata and hands it out;
 //* the platform that talks to the window system does the rest.
 
-package Core
+package CalcUI_Core
 import "base:runtime"
 import "core:fmt"
 import "core:mem"

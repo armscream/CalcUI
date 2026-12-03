@@ -6,7 +6,7 @@
 //* stay where they are. A walk reads its entries by index rather than
 //* keeping a slice, because a nested walk can grow the backing array and
 //* move it: the index is always read through the array of the GUI again.
-package Core
+package CalcUI_Core
 //* Starts a snapshot of the children of a widget. Returns the length the
 //* stack had before the snapshot, and how many children were added.
 children_begin :: proc(g: ^GUI, w: ^Widget) -> (base, count: int) {

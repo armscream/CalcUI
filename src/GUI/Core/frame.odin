@@ -6,7 +6,7 @@
 //* `GUI_Needs_Frame` after it has handled the events of the window, and
 //* then either runs `Frame`, waits for the next event or the next wake,
 //* or keeps going without touching the widget tree.
-package Core
+package CalcUI_Core
 
 import "core:math"
 

@@ -1,4 +1,4 @@
-package Core
+package CalcUI_Core
 //* == Resizing ==
 //* A dockable panel can be resized by pulling on its edges or on its
 //* corners. A pull moves the edge that was grabbed: the panel gives

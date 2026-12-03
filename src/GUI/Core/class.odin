@@ -3,7 +3,7 @@
 //* keyboard, and what it says when it changes. Every widget belongs to a
 //* class; a program brings a widget of its own by registering a class.
 
-package Core
+package CalcUI_Core
 //* == The classes of the widgets ==
 //* The class is the one place a program has to change to add a widget:
 //* the core asks the class of the widget what to do, so nothing outside

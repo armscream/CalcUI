@@ -9,7 +9,7 @@
 //* that says `[0-9]` lets the digits in and nothing else, and a pattern
 //* that says `\d{1,3}` lets up to three digits in.
 
-package Core
+package CalcUI_Core
 import "core:mem"
 import "core:unicode/utf8"
 import virt "core:mem/virtual"

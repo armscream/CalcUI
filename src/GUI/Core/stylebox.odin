@@ -14,7 +14,7 @@
 //* left, top, right, bottom for the sides and top left, top right,
 //* bottom right, bottom left for the corners.
 
-package Core
+package CalcUI_Core
 //* The four sides of a box.
 Side :: enum { Left, Top, Right, Bottom }
 

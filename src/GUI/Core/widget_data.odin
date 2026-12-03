@@ -1,4 +1,4 @@
-package Core
+package CalcUI_Core
 Toast_Kind :: enum {
 	Info,
 	Success,
@@ -349,6 +349,71 @@ Gizmo_Data :: struct {
 	on_end:         proc(g: ^GUI, id: Widget_ID, handle: Gizmo_Handle),
 }
 
+//* == The 3D gizmo ==
+//*
+//* The 3D gizmo is a transparent overlay over a viewport. It receives the
+//* view-projection matrix of the camera and the world transform of the
+//* selected object, draws the handles in screen space and edits the transform
+//* on drag. Its handles follow Dear ImGuizmo: three axis arrows with plane
+//* pads and a screen-space pad for translation, three axis rings and a screen
+//* ring for rotation, and three axis boxes with a uniform box for scaling.
+
+Gizmo3D_Mode :: enum {
+	Translate,
+	Rotate,
+	Scale,
+}
+
+Gizmo3D_Space :: enum {
+	World,
+	Local,
+}
+
+Gizmo3D_Handle :: enum {
+	None,
+	Move_X,
+	Move_Y,
+	Move_Z,
+	Move_Plane_XY,
+	Move_Plane_XZ,
+	Move_Plane_YZ,
+	Move_Screen,
+	Rotate_X,
+	Rotate_Y,
+	Rotate_Z,
+	Rotate_Screen,
+	Scale_X,
+	Scale_Y,
+	Scale_Z,
+	Scale_Uniform,
+}
+
+Gizmo3D_Transform :: struct {
+	position: Vec3,
+	rotation: quaternion128,
+	scale:    Vec3,
+}
+
+Gizmo3D_Data :: struct {
+	transform:       Gizmo3D_Transform,
+	mode:            Gizmo3D_Mode,
+	space:           Gizmo3D_Space,
+	view_projection: [16]f32,
+	camera_position: Vec3,
+	axis_pixels:     f32,
+	ring_pixels:     f32,
+	snap_translate:  f32,
+	snap_rotate:     f32,
+	snap_scale:      f32,
+	hover:           Gizmo3D_Handle,
+	active:          Gizmo3D_Handle,
+	drag_start:      Vec2,
+	drag_transform:  Gizmo3D_Transform,
+	on_changed:      proc(g: ^GUI, id: Widget_ID, transform: Gizmo3D_Transform),
+	on_begin:        proc(g: ^GUI, id: Widget_ID, handle: Gizmo3D_Handle),
+	on_end:          proc(g: ^GUI, id: Widget_ID, handle: Gizmo3D_Handle),
+}
+
 
 File_Entry :: struct {
 	name:      string,
@@ -530,6 +595,23 @@ Gizmo_Opts :: struct {
 	on_end:        proc(g: ^GUI, id: Widget_ID, handle: Gizmo_Handle),
 }
 
+Gizmo3D_Opts :: struct {
+	Base_Opts:       Base_Opts,
+	transform:       Gizmo3D_Transform,
+	mode:            Gizmo3D_Mode,
+	space:           Gizmo3D_Space,
+	view_projection: [16]f32,
+	camera_position: Vec3,
+	axis_pixels:     f32,
+	ring_pixels:     f32,
+	snap_translate:  f32,
+	snap_rotate:     f32,
+	snap_scale:      f32,
+	on_changed:      proc(g: ^GUI, id: Widget_ID, transform: Gizmo3D_Transform),
+	on_begin:        proc(g: ^GUI, id: Widget_ID, handle: Gizmo3D_Handle),
+	on_end:          proc(g: ^GUI, id: Widget_ID, handle: Gizmo3D_Handle),
+}
+
 
 Chart_Opts :: struct {
 	Base_Opts: Base_Opts,
@@ -684,6 +766,9 @@ Aspect_Container_Opts :: struct {
 
 Tab_Container_Data :: struct {
 	active: int,
+	//* The index of a tab whose close cross was pressed, or -1. The owner
+	//* takes it with `tab_container_take_close` and acts on it.
+	close_requested: int,
 }
 
 Tab_Container_Opts :: struct {
@@ -730,6 +815,39 @@ Emoji_Picker_Layout :: struct {
 }
 
 File_Viewer_Opts :: struct {
+	Base_Opts: Base_Opts,
+}
+
+//* The kind an asset-grid tile draws. The badge and the accent colour come
+//* from it, so a tile reads as a file icon rather than a text row.
+Asset_Kind :: enum u32 {
+	File,
+	Model,
+	Mesh,
+	Texture,
+	Material,
+	Scene,
+	Script,
+	Folder,
+}
+
+Asset_Grid_Entry :: struct {
+	//* Borrowed; the owner keeps it alive until the grid is cleared.
+	name: string,
+	kind: Asset_Kind,
+}
+
+Asset_Grid_State :: struct {
+	entries:  [dynamic]Asset_Grid_Entry,
+	selected: int,
+	scroll:   f32,
+}
+
+Asset_Grid_Data :: struct {
+	state: ^Asset_Grid_State,
+}
+
+Asset_Grid_Opts :: struct {
 	Base_Opts: Base_Opts,
 }
 

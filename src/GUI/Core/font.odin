@@ -2,7 +2,7 @@
 //* owns the glyph atlas and uploads its pages to the backend. A font file
 //* is parsed once and shared by every size loaded from it, and the sizes
 //* are logical.
-package Core
+package CalcUI_Core
 import "core:log"
 import "core:math"
 import "core:os"

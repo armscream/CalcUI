@@ -1,4 +1,4 @@
-package Core
+package CalcUI_Core
 Draw_Rect :: proc(g: ^GUI, e: Rect, colour: Colour, radius: f32 = 0) {
 	if g == nil { return }
 	draw_rect(g, e, colour, radius)

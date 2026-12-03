@@ -183,6 +183,12 @@ Graph_Save :: proc(graph: ^Node_Graph, include_view: bool) -> string {
 			graph_save_write_quoted(&builder, port.type)
 			strings.write_string(&builder, " capacity=")
 			graph_save_write_int(&builder, int(port.capacity))
+			if port.component_of.index != 0 {
+				strings.write_string(&builder, " component_of=")
+				graph_save_write_int(&builder, int(port_ids[Graph_Port_Handle_Ref{node = node.id, port = port.component_of}]))
+				strings.write_string(&builder, " component=")
+				graph_save_write_int(&builder, int(port.component))
+			}
 			strings.write_string(&builder, " colour=")
 			graph_save_write_colour(&builder, port.colour)
 			strings.write_string(&builder, " visible=")
@@ -813,6 +819,14 @@ graph_parse_port :: proc(graph: ^Node_Graph, line: ^Graph_Line, node_ids: ^map[u
 	port_id := Graph_Add_Port(node, desc)
 	if has_capacity && capacity_value == 0 {
 		if port := Node_Graph_Port_Of(graph, node.id, port_id); port != nil {port.capacity = 0}
+	}
+	if parent_local, has := graph_line_int(line, "component_of"); has {
+		if parent, found := port_ids[Graph_Port_Ref{u32(node_local), u32(parent_local)}]; found {
+			if port := Node_Graph_Port_Of(graph, node.id, port_id); port != nil {
+				port.component_of = parent
+				if component, ok := graph_line_int(line, "component"); ok {port.component = i32(component)}
+			}
+		}
 	}
 	Graph_Value_Free(desc.default_value)
 	port_ids[Graph_Port_Ref{u32(node_local), u32(port_local)}] = port_id

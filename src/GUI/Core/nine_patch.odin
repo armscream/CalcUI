@@ -7,7 +7,7 @@
 //* The layout is computed in source pixels and logical units, so it is
 //* independent of the texture atlas and of the renderer. Drawing the
 //* cells is the job of the widget.
-package Core
+package CalcUI_Core
 import "core:math"
 
 //* How an edge or the centre fills the room between the corners.

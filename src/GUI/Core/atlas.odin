@@ -1,4 +1,4 @@
-package Core
+package CalcUI_Core
 //* == UI atlas ==
 //* The atlas owns a copy of the pixels. A change is written into that
 //* copy and only the region that changed is uploaded, so a glyph that

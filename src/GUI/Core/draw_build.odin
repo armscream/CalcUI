@@ -1,6 +1,6 @@
 //* The tree is walked and every widget is drawn into the list of the window it belongs to.
 //* A floating panel is a window of its own and gets a list of its own.
-package Core
+package CalcUI_Core
 import "core:fmt"
 import "core:math"
 
@@ -1119,8 +1119,22 @@ draw_tab_container_bar :: proc(g: ^GUI, w: ^Widget) {
 				fg = RGBA(0.93, 0.95, 0.98, 1)
 			}
 			draw_quad(g.target, r, g.atlas.white_uv, bg, g.atlas_texture)
-			label := Rect{x = r.x + TAB_PADDING, y = r.y, w = r.w - TAB_PADDING * 2, h = r.h}
+			label_w := r.w - TAB_PADDING * 2
+			if c.tab_closable { label_w -= TAB_CLOSE_SIZE + 2 }
+			label := Rect{x = r.x + TAB_PADDING, y = r.y, w = max(label_w, 0), h = r.h}
 			Font_Draw(g, Font_Of(g, c), c.name, label, fg, .Left)
+			if c.tab_closable {
+				close := tab_close_rect(r)
+				// Two centred strokes instead of the glyph "x": a line box is not
+				// vertically centred in the 12 px button, so the letter sat low.
+				inset := f32(3)
+				ax := close.x + inset
+				ay := close.y + inset
+				bx := close.x + close.w - inset
+				by := close.y + close.h - inset
+				draw_thick_line(g.target, {ax, ay}, {bx, by}, 1, fg, g.atlas_texture)
+				draw_thick_line(g.target, {ax, by}, {bx, ay}, 1, fg, g.atlas_texture)
+			}
 		}
 		child = c.next_sibling
 	}

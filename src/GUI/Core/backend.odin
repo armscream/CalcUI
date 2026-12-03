@@ -2,7 +2,7 @@
 //* that says whether a backend can draw at all. A program that gives the
 //* toolkit a backend of its own never has to test the procedures of the
 //* backend itself.
-package Core
+package CalcUI_Core
 import "core:log"
 
 //* Checks the procedures of a backend and says whether it can draw at

@@ -1,4 +1,5 @@
-package Core
+package CalcUI_Core
+import "core:bytes"
 import "core:image/png"
 
 import "core:os"
@@ -55,7 +56,7 @@ texture_from_png :: proc(g: ^GUI, data: []u8) -> (Texture, bool) {
 	if sample_bytes < 1 {sample_bytes = 1}
 	stride := channels * sample_bytes
 
-	source := image.pixels[:]
+	source := bytes.buffer_to_bytes(&image.pixels)
 	if len(source) < w * h * stride {return {}, false}
 
 	pixels := make([]u8, w * h * 4, context.allocator)
@@ -231,9 +232,9 @@ draw_quad_rounded :: proc(
 
 	if clip_needs_any(dl, scaled) {
 		clipped := clip_polygon_vertices(dl, dl.clip_source[:])
-		emit_polygon_vertices(dl, clipped, tex)
+		emit_polygon_vertices(dl, clipped, tex, false, scaled)
 		return
 	}
-	emit_polygon_vertices(dl, dl.clip_source[:], tex)
+	emit_polygon_vertices(dl, dl.clip_source[:], tex, false, scaled)
 }
 

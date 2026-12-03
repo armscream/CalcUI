@@ -4,7 +4,7 @@
 //* until the button is let go, and the widget that has the focus takes
 //* the keys.
 
-package Core
+package CalcUI_Core
 import "core:math"
 HEADER_HEIGHT :: 24
 
@@ -173,6 +173,15 @@ handle_mouse_down :: proc(g: ^GUI, e: Mouse_Down_Event) {
 	}
 
 	if host, tab, button := tab_at(g, e.global); tab != INVALID_WIDGET_ID {
+		//* A close cross is checked before the tab is activated, so a press on it
+		//* never changes the visible tab.
+		if tab_widget := Widget_Get(g, tab); tab_widget != nil && tab_widget.tab_closable {
+			close := tab_close_rect(button)
+			if rect_contains(close, e.pos.x, e.pos.y) {
+				tab_request_close(g, host, tab)
+				return
+			}
+		}
 		set_active_tab(g, host, tab)
 		if !drag_start_tab(g, tab, e.pos, button, e.global) {
 			g.active = INVALID_WIDGET_ID
@@ -389,13 +398,25 @@ tree_click :: proc(g: ^GUI, id: Widget_ID, w: ^Widget) {
 	if d == nil { return }
 	content := tree_content(g, w)
 	tree_scroll_clamp(d, content.h)
-	//* The row under the pointer is the one that is scrolled to that
-	//* place.
+
 	offset := g.pointer.y - content.y + d.scroll
 	if offset < 0 { return }
-	index := int(offset / f32(TREE_ROW))
-	if index >= len(d.items) { return }
+	index := tree_item_at_row(d, int(offset / f32(TREE_ROW)))
+	if index < 0 { return }
+
+	//* Every press on a row selects it, including one on the chevron, so the
+	//* selection (and whatever mirrors it) always follows the row the user
+	//* clicked. The chevron also folds the node; the hit zone matches the
+	//* drawn glyph rather than the whole gutter.
 	tree_select_item(g, id, index)
+	if tree_item_has_children(d, index) {
+		axis := content.x + f32(TREE_PADDING) + f32(d.items[index].depth) * f32(TREE_INDENT)
+		if g.pointer.x >= axis && g.pointer.x <= axis + 12 {
+			d.items[index].expanded = !d.items[index].expanded
+			tree_scroll_clamp(d, content.h)
+			invalidate(g, id, Dirty_Flags{.Visual})
+		}
+	}
 }
 
 is_slider :: proc(w: ^Widget) -> bool {
@@ -510,6 +531,10 @@ drag_update :: proc(g: ^GUI, global: Vec2) {
 		dy := global.y - g.drag.origin.y
 		if dx * dx + dy * dy < DRAG_THRESHOLD * DRAG_THRESHOLD { return }
 		g.drag.active = true
+		//* Starting a drag brings the float to the top of the window stack.
+		if g.drag.float_index >= 0 {
+			g.floats[g.drag.float_index].raise = true
+		}
 		invalidate(g, g.drag.widget, Dirty_Flags{.Arrange, .Hit})
 	}
 
@@ -565,9 +590,14 @@ drag_end :: proc(g: ^GUI, global: Vec2) {
 				g.drag.float_index = FLOAT_NONE
 			}
 			dock_apply(g, g.drag.widget, g.drag.plan)
-		} else if g.drag.float_index < 0 && outside_main_window(g, global) {
-			pos := Vec2{global.x - g.drag.grab.x, global.y - g.drag.grab.y}
-			Make_Float_Panel(g, g.drag.widget, pos, g.drag.size)
+		} else {
+			//* A drop that has no dock plan is a tear-out: the panel becomes a
+			//* float where it was released. This covers the viewport and any
+			//* area that is not a split or tab host.
+			if g.drag.float_index < 0 {
+				pos := Vec2{global.x - g.drag.grab.x, global.y - g.drag.grab.y}
+				Make_Float_Panel(g, g.drag.widget, pos, g.drag.size)
+			}
 		}
 		delta := Vec2{global.x - g.drag.origin.x, global.y - g.drag.origin.y}
 		signal_dragged(g, g.drag.widget, delta)
@@ -618,6 +648,9 @@ TREE_ROW     :: 20
 
 TREE_INDENT  :: 16
 
+//* Horizontal padding between a row's left edge and its chevron gutter.
+TREE_PADDING :: 4
+
 tree_data :: proc(g: ^GUI, id: Widget_ID) -> ^Tree_Data {
 	w := Widget_Get(g, id)
 	if w == nil {return nil}
@@ -635,7 +668,61 @@ tree_content :: proc(g: ^GUI, w: ^Widget) -> Rect {
 
 tree_content_height :: proc(d: ^Tree_Data) -> f32 {
 	if d == nil {return 0}
-	return f32(len(d.items)) * f32(TREE_ROW)
+	return f32(tree_visible_row_count(d)) * f32(TREE_ROW)
+}
+
+//* Returns true when the item at `index` has at least one child. Items are a
+//* pre-order flattening, so a child is the very next entry at a greater depth.
+tree_item_has_children :: proc(d: ^Tree_Data, index: int) -> bool {
+	if d == nil || index < 0 || index + 1 >= len(d.items) {return false}
+	return d.items[index + 1].depth > d.items[index].depth
+}
+
+//* Returns the index of the item drawn at visible row `row`, or -1. Rows
+//* hidden by a collapsed ancestor are skipped.
+tree_item_at_row :: proc(d: ^Tree_Data, row: int) -> int {
+	if d == nil || row < 0 {return -1}
+	hidden_depth := -1
+	visible := 0
+	for item, i in d.items {
+		if hidden_depth >= 0 && item.depth > hidden_depth {continue}
+		hidden_depth = -1
+		if visible == row {return i}
+		visible += 1
+		if tree_item_has_children(d, i) && !item.expanded {hidden_depth = item.depth}
+	}
+	return -1
+}
+
+//* Returns the visible row an item is drawn at, or -1 when an ancestor hides
+//* it.
+tree_row_of_item :: proc(d: ^Tree_Data, index: int) -> int {
+	if d == nil || index < 0 || index >= len(d.items) {return -1}
+	hidden_depth := -1
+	visible := 0
+	for item, i in d.items {
+		if hidden_depth >= 0 && item.depth > hidden_depth {continue}
+		hidden_depth = -1
+		if i == index {return visible}
+		visible += 1
+		if tree_item_has_children(d, i) && !item.expanded {hidden_depth = item.depth}
+	}
+	return -1
+}
+
+//* Counts the rows the draw pass emits: the tree minus everything under a
+//* collapsed node.
+tree_visible_row_count :: proc(d: ^Tree_Data) -> int {
+	if d == nil {return 0}
+	count := 0
+	hidden_depth := -1
+	for item, i in d.items {
+		if hidden_depth >= 0 && item.depth > hidden_depth {continue}
+		hidden_depth = -1
+		count += 1
+		if tree_item_has_children(d, i) && !item.expanded {hidden_depth = item.depth}
+	}
+	return count
 }
 
 tree_scroll_clamp :: proc(d: ^Tree_Data, viewport: f32) {
@@ -646,7 +733,9 @@ tree_scroll_clamp :: proc(d: ^Tree_Data, viewport: f32) {
 tree_scroll_to_item :: proc(d: ^Tree_Data, index: int, viewport: f32) {
 	if d == nil {return}
 	if index < 0 {return}
-	top := f32(index) * f32(TREE_ROW)
+	row := tree_row_of_item(d, index)
+	if row < 0 {return}
+	top := f32(row) * f32(TREE_ROW)
 	bottom := top + f32(TREE_ROW)
 	if top < d.scroll {
 		d.scroll = top
@@ -727,10 +816,11 @@ Key :: enum {
 	N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
 	Digit0, Digit1, Digit2, Digit3, Digit4,
 	Digit5, Digit6, Digit7, Digit8, Digit9,
-	Space, Enter, Escape, Tab, Backspace, Delete,
-	Left, Right, Up, Down, Home, End,
-	Page_Up, Page_Down,
-}
+	Space, Enter, Escape, Tab, Backspace, Delete, Insert,
+		Left, Right, Up, Down, Home, End,
+		Page_Up, Page_Down,
+		F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
+	}
 
 Mod :: enum { Shift, Ctrl, Alt }
 Mods :: bit_set[Mod]

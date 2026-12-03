@@ -16,7 +16,7 @@
 //* a number and not a text, and the colour picker holds the code of a
 //* colour while that code is being typed.
 
-package Core
+package CalcUI_Core
 import virt "core:mem/virtual"
 import "core:math"
 import "core:fmt"

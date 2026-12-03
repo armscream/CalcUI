@@ -6,7 +6,7 @@
 //* before any hook runs, and every handle is looked up again before its
 //* hook is called. A hook that destroys a widget therefore leaves the
 //* walk with a stale handle, not a stale pointer, and the walk skips it.
-package Core
+package CalcUI_Core
 //* Fills `out` with the widgets that take part in the frame, in draw
 //* order: the tree of the main window, then every floating panel.
 update_collect :: proc(g: ^GUI, out: ^[dynamic]Widget_ID) {

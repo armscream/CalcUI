@@ -31,6 +31,11 @@ Access_Value :: Core.Access_Value
 Access_Value_Text :: Core.Access_Value_Text
 Accordion_Data :: Core.Accordion_Data
 Accordion_Opts :: Core.Accordion_Opts
+Asset_Grid_Data :: Core.Asset_Grid_Data
+Asset_Grid_Entry :: Core.Asset_Grid_Entry
+Asset_Grid_Opts :: Core.Asset_Grid_Opts
+Asset_Grid_State :: Core.Asset_Grid_State
+Asset_Kind :: Core.Asset_Kind
 Anchor :: Core.Anchor
 Anchor_Preset :: Core.Anchor_Preset
 Animation_Complete :: Core.Animation_Complete
@@ -234,6 +239,12 @@ Gizmo_Handle :: Core.Gizmo_Handle
 Gizmo_Mode :: Core.Gizmo_Mode
 Gizmo_Opts :: Core.Gizmo_Opts
 Gizmo_Transform :: Core.Gizmo_Transform
+Gizmo3D_Data :: Core.Gizmo3D_Data
+Gizmo3D_Handle :: Core.Gizmo3D_Handle
+Gizmo3D_Mode :: Core.Gizmo3D_Mode
+Gizmo3D_Opts :: Core.Gizmo3D_Opts
+Gizmo3D_Space :: Core.Gizmo3D_Space
+Gizmo3D_Transform :: Core.Gizmo3D_Transform
 Grid_Data :: Core.Grid_Data
 Grid_Opts :: Core.Grid_Opts
 Grid_Placement :: Core.Grid_Placement
@@ -424,6 +435,7 @@ TOGGLE_TRACK_HEIGHT :: Core.TOGGLE_TRACK_HEIGHT
 TOGGLE_TRACK_WIDTH :: Core.TOGGLE_TRACK_WIDTH
 TREE_INDENT :: Core.TREE_INDENT
 TREE_ROW :: Core.TREE_ROW
+TREE_PADDING :: Core.TREE_PADDING
 Tab_Bar_Opts :: Core.Tab_Bar_Opts
 Tab_Container_Data :: Core.Tab_Container_Data
 Tab_Container_Opts :: Core.Tab_Container_Opts
@@ -1239,6 +1251,10 @@ tree_click :: Core.tree_click
 tree_content :: Core.tree_content
 tree_content_height :: Core.tree_content_height
 tree_data :: Core.tree_data
+tree_item_at_row :: Core.tree_item_at_row
+tree_item_has_children :: Core.tree_item_has_children
+tree_row_of_item :: Core.tree_row_of_item
+tree_visible_row_count :: Core.tree_visible_row_count
 tree_scroll_clamp :: Core.tree_scroll_clamp
 tree_scroll_to_item :: Core.tree_scroll_to_item
 tree_select_item :: Core.tree_select_item

@@ -162,6 +162,11 @@ Graph_Port :: struct {
 	tooltip:       string,
 	visible:       bool,
 	connections:   i32,
+	// A split channel pin belongs to a vector pin: `component_of` is that pin
+	// and `component` its 0-based channel index. Ordinary pins leave
+	// `component_of` invalid and `component` at -1.
+	component_of: Graph_Port_ID,
+	component:    i32,
 }
 
 Graph_Node_Kind :: enum {
@@ -261,6 +266,15 @@ Graph_Type_Colour :: struct {
 	colour: Core.Colour,
 }
 
+// Graph_Type_Components declares the scalar channels a vector type splits into
+// when it sits on a pin. A node materialises one child pin per component, so a
+// wire can take `RGBA.R` without a splitter node.
+Graph_Type_Components :: struct {
+	type:           string,
+	component_type: string,
+	components:     [dynamic]string,
+}
+
 Graph_Node_Double_Click_Callback :: proc(
 	g: ^Core.GUI,
 	graph: Core.Widget_ID,
@@ -303,7 +317,8 @@ Node_Graph :: struct {
 	kind_name:    string,
 	policy:       Graph_Connection_Policy,
 	metadata:     map[string]string,
-	type_colours: [dynamic]Graph_Type_Colour,
+	type_colours:    [dynamic]Graph_Type_Colour,
+	type_components: [dynamic]Graph_Type_Components,
 
 	scroll:       Core.Vec2,
 	pan:          Core.Vec2,
@@ -675,6 +690,48 @@ Graph_Clear_Kinds :: proc(graph: ^Node_Graph) {
 	graph.kind_name = ""
 }
 
+Graph_Type_Components_Clear :: proc(entry: ^Graph_Type_Components) {
+	if len(entry.type) > 0 {delete(entry.type)}
+	if len(entry.component_type) > 0 {delete(entry.component_type)}
+	for &name in entry.components {
+		if len(name) > 0 {delete(name)}
+	}
+	delete(entry.components)
+	entry^ = Graph_Type_Components{}
+}
+
+// Graph_Register_Type_Components declares how a vector type splits. Every node
+// created after this call gets one child pin per component after a pin of that
+// type.
+Graph_Register_Type_Components :: proc(graph: ^Node_Graph, type_name, component_type: string, components: []string) -> bool {
+	if graph == nil || type_name == "" || len(components) == 0 {return false}
+	existing := -1
+	for &entry, i in graph.type_components {
+		if entry.type != type_name {continue}
+		existing = i
+		break
+	}
+	if existing < 0 {
+		append(&graph.type_components, Graph_Type_Components{})
+		existing = len(graph.type_components) - 1
+	} else {
+		Graph_Type_Components_Clear(&graph.type_components[existing])
+	}
+	entry := &graph.type_components[existing]
+	entry.type = strings.clone(type_name)
+	entry.component_type = strings.clone(component_type)
+	for name in components {append(&entry.components, strings.clone(name))}
+	return true
+}
+
+Graph_Components_Of :: proc(graph: ^Node_Graph, type_name: string) -> ^Graph_Type_Components {
+	if graph == nil || type_name == "" {return nil}
+	for &entry in graph.type_components {
+		if entry.type == type_name {return &entry}
+	}
+	return nil
+}
+
 Graph_Node_Slot :: proc(graph: ^Node_Graph) -> ^Graph_Node {
 	index := 0
 	generation: u32 = 1
@@ -719,6 +776,8 @@ Graph_Port_Slot :: proc(node: ^Graph_Node) -> ^Graph_Port {
 	port.alive = true
 	port.visible = true
 	port.capacity = 1
+	port.component_of = INVALID_GRAPH_PORT_ID
+	port.component = -1
 	return port
 }
 
@@ -771,8 +830,8 @@ Graph_Add_Typed_Node :: proc(graph: ^Node_Graph, type_name: string, pos: Core.Ve
 	node.colour = node_type.colour
 	node.resizable = true
 	node.collapsible = true
-	for desc in node_type.inputs {Graph_Add_Port(node, desc)}
-	for desc in node_type.outputs {Graph_Add_Port(node, desc)}
+	for desc in node_type.inputs {graph_add_split_port(graph, node, desc)}
+	for desc in node_type.outputs {graph_add_split_port(graph, node, desc)}
 	for entry in node_type.config {
 		append(&node.config, Graph_Config_Entry{key = strings.clone(entry.key), value = Graph_Value_Clone(entry.value), read_only = entry.read_only})
 	}
@@ -800,6 +859,8 @@ Graph_Port_Release :: proc(graph: ^Node_Graph, node: ^Graph_Node, index: int) {
 	port.tooltip = ""
 	port.default_value = nil
 	port.connections = 0
+	port.component_of = INVALID_GRAPH_PORT_ID
+	port.component = -1
 	port.alive = false
 	append(&node.free_ports, u32(index))
 	Graph_Geometry_Invalidate(graph)
@@ -865,6 +926,32 @@ Graph_Add_Port :: proc(node: ^Graph_Node, desc: Graph_Port_Desc) -> Graph_Port_I
 	port.visible = desc.visible
 	return port.id
 }
+
+// graph_add_split_port adds a pin and, when its type has registered components,
+// one scalar pin per channel directly after it.
+@(private)
+graph_add_split_port :: proc(graph: ^Node_Graph, node: ^Graph_Node, desc: Graph_Port_Desc) -> Graph_Port_ID {
+	parent := Graph_Add_Port(node, desc)
+	if desc.port_kind != .Data do return parent
+	spec := Graph_Components_Of(graph, desc.type)
+	if spec == nil do return parent
+	for name, i in spec.components {
+		child := Graph_Add_Port(node, Graph_Port_Desc{
+			name      = name,
+			direction = desc.direction,
+			port_kind = .Data,
+			type      = spec.component_type,
+			colour    = desc.colour,
+			capacity  = 1,
+			visible   = desc.visible,
+		})
+		if port := Node_Graph_Port_Of(graph, node.id, child); port != nil {
+			port.component_of = parent
+			port.component = i32(i)
+		}
+	}
+	return parent
+}
 Graph_Set_Port_Properties :: proc(
 	graph: ^Node_Graph,
 	node_id: Graph_Node_ID,
@@ -915,7 +1002,7 @@ Graph_Set_Ports :: proc(graph: ^Node_Graph, node_id: Graph_Node_ID, descs: []Gra
 			}
 		}
 		if found < 0 {
-			port_id := Graph_Add_Port(node, desc)
+			port_id := graph_add_split_port(graph, node, desc)
 			for len(matched) < len(node.ports) {append(&matched, false)}
 			matched[int(port_id.index) - 1] = true
 			continue
@@ -938,6 +1025,14 @@ Graph_Set_Ports :: proc(graph: ^Node_Graph, node_id: Graph_Node_ID, descs: []Gra
 		port.default_value = new_default
 		port.tooltip = new_tooltip
 		port.visible = desc.visible
+	}
+	// A matched vector pin keeps its split channels; a channel of an unmatched
+	// pin is released with it below.
+	for i := 0; i < len(node.ports); i += 1 {
+		port := &node.ports[i]
+		if !port.alive || matched[i] || port.component_of.index == 0 {continue}
+		parent := int(port.component_of.index) - 1
+		if parent >= 0 && parent < len(matched) && matched[parent] {matched[i] = true}
 	}
 	for i := len(node.ports) - 1; i >= 0; i -= 1 {
 		if !node.ports[i].alive || matched[i] {continue}
@@ -1236,6 +1331,9 @@ Graph_Clear_Contents :: proc(graph: ^Node_Graph) {
 	}
 	delete(graph.type_colours)
 	graph.type_colours = nil
+	for &entry in graph.type_components {Graph_Type_Components_Clear(&entry)}
+	delete(graph.type_components)
+	graph.type_components = nil
 }
 
 Graph_Free_Storage :: proc(graph: ^Node_Graph) {

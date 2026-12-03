@@ -1,4 +1,4 @@
-package Core
+package CalcUI_Core
 Emoji_Entry :: struct {
 	//* The short name of the emoji, without the colons.
 	name: string,

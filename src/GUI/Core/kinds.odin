@@ -1,4 +1,4 @@
-package Core
+package CalcUI_Core
 Pointer_Event_Kind :: enum {
 	Down,
 	Up,

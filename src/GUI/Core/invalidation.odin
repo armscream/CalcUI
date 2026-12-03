@@ -1,4 +1,4 @@
-package Core
+package CalcUI_Core
 //* A widget carries two sets of flags: the flags of the widget itself
 	//* and the flags of the whole branch under it. The branch is what the
 	//* measure pass and the layout pass walk, so they can leave a branch

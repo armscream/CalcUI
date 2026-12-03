@@ -2,7 +2,7 @@
 //* light theme, with a style for every kind of widget.
 //* The GUI ships no theme of its own; the widgets have no look until
 //* one of these is put on them.
-package Core
+package CalcUI_Core
 //* == The default theme ==
 //*   theme := GUI.Default_Theme_Dark()
 //*   GUI.GUI_Set_Theme(g, theme)

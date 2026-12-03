@@ -1,4 +1,4 @@
-package Core
+package CalcUI_Core
 import virt "core:mem/virtual"
 import "core:path/filepath"
 import "core:strings"

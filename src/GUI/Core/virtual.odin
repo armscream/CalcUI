@@ -5,7 +5,7 @@
 //* at a time, so a frame costs the rows that are on the screen and not
 //* the rows that are not.
 
-package Core
+package CalcUI_Core
 import "core:math"
 import "core:strings"
 

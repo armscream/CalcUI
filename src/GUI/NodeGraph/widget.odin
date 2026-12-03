@@ -933,7 +933,9 @@ graph_draw_node_ports :: proc(
 		if port == nil {continue}
 		centre_graph := graph_port_position(graph, node, port.id)
 		centre := node_graph_screen_pos(graph, content, centre_graph)
+		is_component := port.component_of.index != 0
 		size := max(metrics.port_size * zoom, 5)
+		if is_component {size *= 0.72}
 		if lod == .Dots {size = max(size * 0.6, 3)}
 
 		colour := Graph_Port_Colour(graph, node.id, port.id)
@@ -1008,8 +1010,9 @@ graph_draw_node_ports :: proc(
 		if node.collapsed {continue}
 		if lod == .Dots {continue}
 
-		//* The body of a node shows the type of its pins, never their
-		//* names: the type is what the wire carries.
+		//* The body of a node shows the name of each pin. Split channel pins
+		//* are inset and drawn a little smaller than the vector pin they belong
+		//* to.
 		label := row.text
 		if label == "" {continue}
 		port_style := label_style
@@ -1017,14 +1020,16 @@ graph_draw_node_ports :: proc(
 		port_style.clip = true
 		if row.side == .Output {port_style.align = .Right}
 		half := max((r.w - 24 * zoom) * 0.5, 1)
+		inset := 12 * zoom
+		if is_component {inset += metrics.port_size * zoom}
 		label_rect := Rect{
-			x = r.x + 12 * zoom,
+			x = r.x + inset,
 			y = centre.y - metrics.port_spacing * zoom * 0.5,
 			w = half,
 			h = metrics.port_spacing * zoom,
 		}
 		if row.side == .Output {
-			label_rect.x = r.x + r.w - 12 * zoom - half
+			label_rect.x = r.x + r.w - inset - half
 		}
 		draw_text(g, port_style, label, label_rect, colour)
 	}

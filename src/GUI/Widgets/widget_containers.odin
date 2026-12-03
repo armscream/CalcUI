@@ -234,7 +234,7 @@ Make_Aspect_Container :: proc(g: ^GUI, parent: Widget_ID, opts: Aspect_Container
 Make_Tab_Container :: proc(g: ^GUI, parent: Widget_ID, opts: Tab_Container_Opts) -> Widget_ID {
 	id := New_Widget(g, .TabContainer, parent, base_widget_opts(opts.Base_Opts))
 	Widget_Get(g, id).clip_contents = opts.Base_Opts.clip_contents != .Off
-	Widget_Get(g, id).data = Tab_Container_Data{active = 0}
+	Widget_Get(g, id).data = Tab_Container_Data{active = 0, close_requested = -1}
 	return id
 }
 

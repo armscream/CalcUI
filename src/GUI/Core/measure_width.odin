@@ -11,7 +11,7 @@
 //* widget. The text cache of `text_measure` is keyed by the width, so a
 //* text that is measured again at the same width is not shaped again.
 
-package Core
+package CalcUI_Core
 import "core:strings"
 
 Widget_Measure_At_Width :: proc(g: ^GUI, id: Widget_ID, width: f32) -> Vec2 {

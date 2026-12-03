@@ -1,4 +1,4 @@
-package Core
+package CalcUI_Core
 import "core:math"
 import "core:mem"
 import runa "../dependencies/Runa"
@@ -162,6 +162,8 @@ Widget_Type :: enum {
 	VectorDrawing,
 	AudioPlayer,
 	Gizmo,
+	Gizmo3D,
+	AssetGrid,
 }
 
 Mouse_Filter :: enum {
@@ -591,6 +593,8 @@ Widget_Data :: union {
 	Vector_Drawing_Data,
 	Audio_Player_Data,
 	Gizmo_Data,
+	Gizmo3D_Data,
+	Asset_Grid_Data,
 	Custom_Data,
 }
 
@@ -634,6 +638,9 @@ Widget :: struct {
 	weight:           f32,
 	separation:       f32,
 	draggable:        bool,
+	//* Set on a tab child to draw a close cross in its tab button. The click
+	//* is reported through `tab_container_take_close`.
+	tab_closable:      bool,
 	grid_placement:   Grid_Placement,
 
 	//* Framework-measured minimum size and assigned geometry.

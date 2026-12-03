@@ -2,7 +2,7 @@
 //* one draw call for a whole window. The clip is resolved while the
 //* list is built: a cut quad is cut on the CPU and its texture
 //* coordinates are moved with it.
-package Core
+package CalcUI_Core
 import "core:math"
 
 Shape_Kind :: enum u32 {
@@ -244,6 +244,18 @@ rect_intersect :: proc(a, b: Rect) -> Rect {
 	y1 := min(a.y + a.h, b.y + b.h)
 	if x1 < x0 do x1 = x0
 	if y1 < y0 do y1 = y0
+	return Rect{x = x0, y = y0, w = x1 - x0, h = y1 - y0}
+}
+
+//* The smallest rect that holds both, treating a rect with no area as empty so
+//* a command that starts out without bounds is not dragged to the origin.
+rect_union :: proc(a, b: Rect) -> Rect {
+	if a.w <= 0 || a.h <= 0 do return b
+	if b.w <= 0 || b.h <= 0 do return a
+	x0 := min(a.x, b.x)
+	y0 := min(a.y, b.y)
+	x1 := max(a.x + a.w, b.x + b.w)
+	y1 := max(a.y + a.h, b.y + b.h)
 	return Rect{x = x0, y = y0, w = x1 - x0, h = y1 - y0}
 }
 
@@ -623,6 +635,11 @@ draw_command :: proc(
 		last := &dl.commands[len(dl.commands) - 1]
 		if !glass && !last.glass && last.texture == tex {
 			last.idx_count += idx_count
+			//* The batch is one command, so its bounds are the union of every
+			//* quad that joined it. BF_GPU composites the retained layer inside
+			//* the union of the command bounds; keeping only the first quad's
+			//* rect clips every widget after it out of the frame.
+			last.bounds = rect_union(last.bounds, bounds)
 			return
 		}
 	}
@@ -659,13 +676,14 @@ draw_polygon :: proc(dl: ^Draw_List, points: [][2]f32, c: Colour, tex: Texture_I
 	n = len(cut)
 	if n < 3 {return}
 
-	if clip_needs_shape(dl, polygon_bounds(cut)) {
+	bounds := polygon_bounds(cut)
+	if clip_needs_shape(dl, bounds) {
 		clear(&dl.clip_source)
 		for p in cut {
 			append(&dl.clip_source, Draw_Vertex{pos = p, uv = dl.white_uv, colour = colour, opacity = dl.opacity})
 		}
 		clipped := clip_polygon_vertices(dl, dl.clip_source[:])
-		emit_polygon_vertices(dl, clipped, tex)
+		emit_polygon_vertices(dl, clipped, tex, false, bounds)
 		return
 	}
 
@@ -699,7 +717,7 @@ draw_polygon :: proc(dl: ^Draw_List, points: [][2]f32, c: Colour, tex: Texture_I
 		append(&dl.indices, base + 1 + u32((i + 1) % n))
 		append(&dl.indices, base)
 	}
-	draw_command(dl, tex, idx_start, u32(n * 3))
+	draw_command(dl, tex, idx_start, u32(n * 3), false, bounds)
 }
 
 draw_thick_line :: proc(dl: ^Draw_List, a, b: [2]f32, width: f32, c: Colour, tex: Texture_ID) {

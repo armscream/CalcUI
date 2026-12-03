@@ -2,7 +2,7 @@
 //* One snapshot of what a GUI holds, so a large scene can be compared with
 //* the same scene after a change. Sizes are bytes.
 
-package Core
+package CalcUI_Core
 
 import runa "../dependencies/Runa"
 import virt "core:mem/virtual"

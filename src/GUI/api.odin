@@ -203,6 +203,7 @@ combo_box_popup :: Widgets.combo_box_popup
 combo_box_set_open :: Widgets.combo_box_set_open
 combo_box_select :: Widgets.combo_box_select
 combo_box_selected :: Widgets.combo_box_selected
+slider_value :: Widgets.slider_value
 combo_box_text :: Widgets.combo_box_text
 Colour :: Core.Colour
 Combo_Box_Data :: Core.Combo_Box_Data
@@ -339,6 +340,11 @@ File_Dialog_Open :: Core.File_Dialog_Open
 File_Dialog_Opts :: Core.File_Dialog_Opts
 File_Dialog_Path :: Widgets.File_Dialog_Path
 File_Dialog_Set_Path :: Widgets.File_Dialog_Set_Path
+Asset_Grid_Data :: Core.Asset_Grid_Data
+Asset_Grid_Entry :: Core.Asset_Grid_Entry
+Asset_Grid_Opts :: Core.Asset_Grid_Opts
+Asset_Grid_State :: Core.Asset_Grid_State
+Asset_Kind :: Core.Asset_Kind
 File_Entry :: Core.File_Entry
 File_Viewer_Data :: Core.File_Viewer_Data
 File_Viewer_Opts :: Core.File_Viewer_Opts
@@ -400,6 +406,12 @@ Gizmo_Handle :: Core.Gizmo_Handle
 Gizmo_Mode :: Core.Gizmo_Mode
 Gizmo_Opts :: Core.Gizmo_Opts
 Gizmo_Transform :: Core.Gizmo_Transform
+Gizmo3D_Data :: Core.Gizmo3D_Data
+Gizmo3D_Handle :: Core.Gizmo3D_Handle
+Gizmo3D_Mode :: Core.Gizmo3D_Mode
+Gizmo3D_Opts :: Core.Gizmo3D_Opts
+Gizmo3D_Space :: Core.Gizmo3D_Space
+Gizmo3D_Transform :: Core.Gizmo3D_Transform
 GIZMO_AXIS_LENGTH :: Widgets.GIZMO_AXIS_LENGTH
 GIZMO_BASE_SIZE :: Widgets.GIZMO_BASE_SIZE
 GIZMO_HANDLE_SIZE :: Widgets.GIZMO_HANDLE_SIZE
@@ -460,6 +472,7 @@ Make_Button :: Widgets.Make_Button
 Make_Canvas :: Widgets.Make_Canvas
 Make_Center_Container :: Widgets.Make_Center_Container
 Make_Chart :: Widgets.Make_Chart
+Make_Asset_Grid :: Widgets.Make_Asset_Grid
 Make_Chat_Input :: Widgets.Make_Chat_Input
 Make_Check_Box :: Widgets.Make_Check_Box
 Make_Color_Picker :: Widgets.Make_Color_Picker
@@ -475,6 +488,25 @@ Make_Emoji_Picker :: Widgets.Make_Emoji_Picker
 Make_File_Dialog :: Widgets.Make_File_Dialog
 Make_File_Viewer :: Widgets.Make_File_Viewer
 Make_Gizmo :: Widgets.Make_Gizmo
+Make_Gizmo3D :: Widgets.Make_Gizmo3D
+gizmo3d_data :: Widgets.gizmo3d_data
+gizmo3d_apply_transform :: Widgets.gizmo3d_apply_transform
+gizmo3d_handle_at :: Widgets.gizmo3d_handle_at
+gizmo3d_is_active :: Widgets.gizmo3d_is_active
+gizmo3d_mode :: Widgets.gizmo3d_mode
+gizmo3d_set_mode :: Widgets.gizmo3d_set_mode
+gizmo3d_set_space :: Widgets.gizmo3d_set_space
+gizmo3d_set_transform :: Widgets.gizmo3d_set_transform
+gizmo3d_set_view :: Widgets.gizmo3d_set_view
+gizmo3d_space :: Widgets.gizmo3d_space
+gizmo3d_transform :: Widgets.gizmo3d_transform
+asset_grid_add :: Widgets.asset_grid_add
+asset_grid_clear :: Widgets.asset_grid_clear
+asset_grid_count :: Widgets.asset_grid_count
+asset_grid_data :: Widgets.asset_grid_data
+asset_grid_scroll_to :: Widgets.asset_grid_scroll_to
+asset_grid_selected :: Widgets.asset_grid_selected
+asset_grid_set_selected :: Widgets.asset_grid_set_selected
 Make_Float_Panel :: Core.Make_Float_Panel
 Float_Raise :: Core.Float_Raise
 Make_Flow_Container :: Widgets.Make_Flow_Container
@@ -748,6 +780,10 @@ TREE_WHEEL_LINES :: Widgets.TREE_WHEEL_LINES
 Tab_Bar_Opts :: Core.Tab_Bar_Opts
 Tab_Container_Data :: Core.Tab_Container_Data
 Tab_Container_Opts :: Core.Tab_Container_Opts
+set_tab_active :: Core.set_tab_active
+tabs_active :: Core.tabs_active
+tab_set_closable :: Core.tab_set_closable
+tab_container_take_close :: Core.tab_container_take_close
 Table_Rows :: Core.Table_Rows
 Table_Rows_Add :: Core.Table_Rows_Add
 Table_Source :: Core.Table_Source
@@ -1006,6 +1042,7 @@ fire_key :: Core.fire_key
 focus_clear :: Core.focus_clear
 focus_set :: Core.focus_set
 float_of :: Core.float_of
+unfloat_panel :: Core.unfloat_panel
 font_destroy :: Core.font_destroy
 font_get :: Core.font_get
 font_glyph_place :: Core.font_glyph_place
@@ -1042,7 +1079,13 @@ text_input_ime_destroy :: Core.text_input_ime_destroy
 text_input_insert :: Core.text_input_insert
 theme_destroy :: Core.theme_destroy
 tree_add_item :: Widgets.tree_add_item
+tree_clear :: Widgets.tree_clear
 tree_data :: Core.tree_data
+tree_item_count :: Widgets.tree_item_count
+tree_item_text :: Widgets.tree_item_text
+tree_selected :: Widgets.tree_selected
+	tree_set_expanded :: Widgets.tree_set_expanded
+	tree_select_item :: Core.tree_select_item
 undo_destroy :: Core.undo_destroy
 undo_group_break :: Core.undo_group_break
 undo_snapshot_kind :: Core.undo_snapshot_kind

@@ -1,6 +1,6 @@
 //* The windows that come up over the rest of the UI: a menu, palette, dialog etc.
 // events propagate to popups first.
-package Core
+package CalcUI_Core
 import "core:slice"
 import "core:strings"
 import "core:unicode"

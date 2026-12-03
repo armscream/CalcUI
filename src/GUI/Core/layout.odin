@@ -49,7 +49,7 @@
 //* inside the content of the parent instead. A container of a custom
 //* class that lays itself out decides for itself what an absolute child
 //* means.
-package Core
+package CalcUI_Core
 //* == The flags of the size ==
 
 //* The flags of a widget along one axis. `horizontal` is true when the
@@ -1454,15 +1454,14 @@ layout_node :: proc(g: ^GUI, id: Widget_ID, rect, clip: Rect) {
 //* The smallest size the anchors of a widget may give it. A container
 //* reports the size it would like from its children, but its anchors
 //* decide its viewport: a box, a scroll or a split may be smaller than
-//* that, and the children shrink, overflow or scroll. The size the
-//* program asked for is still a floor.
+//* that, and the children shrink, overflow or scroll. An anchored widget
+//* is placed by its anchors, so only the size the program asked for is a
+//* floor: the measured content must not push it into a neighbour.
 anchor_min_size :: proc(g: ^GUI, c: ^Widget) -> Vec2 {
-	size := c.min_size
-	if widget_measures_children(g, c) {
-		size.x = max(c.base_min_size.x, c.custom_min_size.x)
-		size.y = max(c.base_min_size.y, c.custom_min_size.y)
+	return Vec2{
+		max(c.base_min_size.x, c.custom_min_size.x),
+		max(c.base_min_size.y, c.custom_min_size.y),
 	}
-	return size
 }
 
 //* Places the absolute children of a container by their anchors and

@@ -21,7 +21,7 @@
 //* allocation this file does is in the frame arena, which is emptied at
 //* the start of every frame.
 
-package Core
+package CalcUI_Core
 import runa "../dependencies/Runa"
 import virt "core:mem/virtual"
 import "core:strings"

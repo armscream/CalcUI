@@ -21,7 +21,7 @@
 //* of the GUI), Clipboard_Has_Text, and Clipboard_Pull / Clipboard_Pulled
 //* (the system changed the text, the GUI takes it and nothing is pushed
 //* back).
-package Core
+package CalcUI_Core
 import "core:strings"
 
 Clipboard :: struct {

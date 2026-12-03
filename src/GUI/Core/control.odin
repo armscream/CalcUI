@@ -1,4 +1,4 @@
-package Core
+package CalcUI_Core
 collect_hits :: proc(g: ^GUI, id: Widget_ID, p: Vec2, out: ^[dynamic]Widget_ID) {
 	collect_hits_with(g, id, p, out, true)
 }

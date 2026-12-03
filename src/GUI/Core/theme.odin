@@ -1,4 +1,4 @@
-package Core
+package CalcUI_Core
 style_fields_of :: proc(s: ^Style) -> bit_set[Style_Field] {
 	if s.set != (bit_set[Style_Field]{}) {return s.set}
 	fields: bit_set[Style_Field]

@@ -1,5 +1,5 @@
 
-package Core
+package CalcUI_Core
 import "core:log"
 import "core:strings"
 

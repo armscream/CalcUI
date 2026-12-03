@@ -1,7 +1,7 @@
 //* Widget setters update the relevant dirty state so only affected parts
 //* of the tree are measured, arranged, drawn, or hit-tested.
 
-package Core
+package CalcUI_Core
 //* Widgets are public structs, so direct field changes are possible.
 //* Call `GUI_Invalidate_All` after changing fields without a setter.
 

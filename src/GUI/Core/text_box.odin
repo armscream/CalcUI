@@ -41,7 +41,7 @@
 //*
 //* Odin unions bind an immutable copy in a type switch, so the payload
 //* is reached through `switch &d in w.data` when it has to be mutated.
-package Core
+package CalcUI_Core
 import "core:strings"
 import "core:unicode/utf8"
 import runa "../dependencies/Runa"
@@ -1618,6 +1618,19 @@ text_input_draw_ime :: proc(g: ^GUI, id: Widget_ID, w: ^Widget, content: Rect) {
 	)
 }
 
+//* text_box_clip_rect is the area a box may paint its text into. A one-line
+//* field centres its text in the content rect, so when the field is shorter
+//* than the line, clipping to that inset rect would cut the glyphs at the top
+//* and bottom. The widget rect still bounds the field, so one-line text clips
+//* there instead; a multiline box keeps its content clip so scrolling works.
+text_box_clip_rect :: proc(w: ^Widget, content: Rect, multiline: bool) -> Rect {
+	if multiline || w == nil {return content}
+	clip := content
+	clip.y = w.rect.y
+	clip.h = w.rect.h
+	return clip
+}
+
 draw_text_box :: proc(g: ^GUI, id: Widget_ID, w: ^Widget, content: Rect) {
 	d := text_box_data(g, id)
 	if d == nil {return}
@@ -1629,7 +1642,7 @@ draw_text_box :: proc(g: ^GUI, id: Widget_ID, w: ^Widget, content: Rect) {
 	geom := text_box_geometry(g, id, w, content.w)
 	if geom == nil {return}
 
-	draw_push_clip(g.target, content)
+	draw_push_clip(g.target, text_box_clip_rect(w, content, multiline))
 
 	if multiline {
 		text_box_draw_lines(g, id, w, d, f, ts, geom, content, colour)
@@ -1677,7 +1690,8 @@ text_box_draw_line :: proc(
 	if win.width < content.w {
 		//* The window shows no more characters than the program allows,
 		//* and the text past the end of it is cut away.
-		draw_push_clip(g.target, Rect{x = content.x, y = content.y, w = win.width, h = content.h})
+		wide := text_box_clip_rect(w, content, false)
+		draw_push_clip(g.target, Rect{x = content.x, y = wide.y, w = win.width, h = wide.h})
 		draw_text_lines(g, f, ts, geom.lines, box, colour)
 		draw_pop_clip(g.target)
 	} else {

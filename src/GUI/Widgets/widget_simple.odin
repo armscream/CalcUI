@@ -624,15 +624,11 @@ measure_tree :: proc(g: ^GUI, id: Widget_ID, w: ^Widget) -> Vec2 {
 	if d == nil {return {}}
 	style := resolved_style(g, w)
 
-	width := f32(0)
-	for item in d.items {
-		size := text_measure(g, style.text, item.text, 0).x
-		size += f32(TREE_INDENT) * f32(item.depth)
-		if size > width {width = size}
-	}
-
+	//* A tree cuts its labels to the room it is given and only scrolls
+	//* vertically, so its preferred width is one row, not its longest path.
+	//* Reporting the path width would push an anchored tree past its panel.
 	pad := style.box.content_margin
-	width += f32(TREE_PADDING) * 2 + pad[0] + pad[2]
+	width := f32(TREE_ROW) + f32(TREE_PADDING) * 2 + pad[0] + pad[2]
 	return Vec2{width, f32(TREE_ROW)}
 }
 
@@ -664,6 +660,30 @@ tree_item_count :: proc(g: ^GUI, id: Widget_ID) -> int {
 	return 0
 }
 
+//* Empties the tree and clears the selection and the scroll.
+tree_clear :: proc(g: ^GUI, id: Widget_ID) {
+	w := Widget_Get(g, id)
+	if w == nil {return}
+	#partial switch &d in w.data {
+	case Tree_Data:
+		clear(&d.items)
+		d.selected = -1
+		d.scroll = 0
+	}
+	invalidate(g, id, Dirty_Flags{.Measure, .Visual})
+}
+
+//* The index of the selected item, or -1.
+tree_selected :: proc(g: ^GUI, id: Widget_ID) -> int {
+	w := Widget_Get(g, id)
+	if w == nil {return -1}
+	#partial switch d in w.data {
+	case Tree_Data:
+		return d.selected
+	}
+	return -1
+}
+
 tree_item_text :: proc(g: ^GUI, id: Widget_ID, index: int) -> string {
 	w := Widget_Get(g, id)
 	if w == nil {return ""}
@@ -686,11 +706,6 @@ tree_set_expanded :: proc(g: ^GUI, id: Widget_ID, index: int, expanded: bool) {
 	}
 	invalidate(g, id, Dirty_Flags{.Visual})
 }
-
-TREE_PADDING :: 4
-
-
-
 
 TREE_WHEEL_LINES :: 3
 
@@ -732,36 +747,127 @@ key_tree :: proc(g: ^GUI, id: Widget_ID, w: ^Widget, e: Key_Down_Event) {
 	Event_Handled(g)
 }
 
+// tree_guide_x is the vertical spine x for a depth: the centre of that
+// level's chevron slot, so a parent's spine lines up with its chevron.
+tree_guide_x :: proc(content: Rect, depth: int) -> f32 {
+	return content.x + f32(TREE_PADDING) + f32(depth) * f32(TREE_INDENT) + 6.5
+}
+
+// tree_has_later_sibling reports whether another item at the same depth
+// follows `index` before the walk leaves its parent. It works on the pre-order
+// list, so a collapsed subtree between the two does not hide the sibling.
+tree_has_later_sibling :: proc(d: ^Tree_Data, index: int) -> bool {
+	if d == nil || index < 0 || index >= len(d.items) {return false}
+	depth := d.items[index].depth
+	for j := index + 1; j < len(d.items); j += 1 {
+		dj := d.items[j].depth
+		if dj < depth {return false}
+		if dj == depth {return true}
+	}
+	return false
+}
+
 draw_tree :: proc(g: ^GUI, id: Widget_ID, w: ^Widget, content: Rect) {
 	d := tree_data(g, id)
 	if d == nil {return}
 	text_style := resolved_style(g, w).text
+	text_style.overrun = .Ellipsis
+	text_style.clip = true
 	ink := resolved_text_colour(g, id, w)
+	guide := Colour{r = ink.r, g = ink.g, b = ink.b, a = ink.a * 0.22}
 	tree_scroll_clamp(d, content.h)
+
+	//* The ancestor at each depth, so every row can draw the spines of the
+	//* levels above it, not only its immediate parent.
+	ancestors: [64]int
+	for &a in ancestors {a = -1}
 
 	draw_push_clip(g.target, content)
 	y := content.y - d.scroll
-	for item in d.items {
+	hidden_depth := -1
+	for item, i in d.items {
+		if hidden_depth >= 0 && item.depth > hidden_depth {continue}
+		hidden_depth = -1
 		if y >= content.y + content.h {break}
-		if y + f32(TREE_ROW) > content.y {
-			row := Rect {
-				x = content.x,
-				y = y,
-				w = content.w,
-				h = TREE_ROW,
-			}
+
+		has_children := tree_item_has_children(d, i)
+		if item.depth >= 0 && item.depth < len(ancestors) {ancestors[item.depth] = i}
+
+		row := Rect {
+			x = content.x,
+			y = y,
+			w = content.w,
+			h = TREE_ROW,
+		}
+		if y + row.h > content.y {
 			if item.selected {
 				draw_rect(g, row, RGBA(0.16, 0.42, 0.82, 1), 0)
 			}
 			indent := f32(item.depth) * f32(TREE_INDENT)
+			axis := row.x + f32(TREE_PADDING) + indent
+			centre := row.y + row.h * 0.5
+
+			//* Connectors: the spines of the levels above, the elbow into this
+			//* row, and the parent's own spine down towards its children.
+			if item.depth > 0 {
+				for k in 1 ..< min(item.depth - 1, len(ancestors)) {
+					if ancestors[k] < 0 || !tree_has_later_sibling(d, ancestors[k]) {continue}
+					sx := tree_guide_x(content, k)
+					draw_quad(
+						g.target, Rect{x = sx, y = row.y, w = 1, h = row.h},
+						g.atlas.white_uv, guide, g.atlas_texture,
+					)
+				}
+				parent_x := tree_guide_x(content, item.depth - 1)
+				spine_h := tree_has_later_sibling(d, i) ? row.h : row.h * 0.5
+				draw_quad(
+					g.target, Rect{x = parent_x, y = row.y, w = 1, h = spine_h},
+					g.atlas.white_uv, guide, g.atlas_texture,
+				)
+				elbow_end := has_children ? axis + 2 : axis + 14
+				draw_quad(
+					g.target,
+					Rect{x = parent_x, y = centre, w = max(elbow_end - parent_x, 1), h = 1},
+					g.atlas.white_uv, guide, g.atlas_texture,
+				)
+			}
+			if has_children && item.expanded {
+				own_x := axis + 6.5
+				draw_quad(
+					g.target, Rect{x = own_x, y = centre, w = 1, h = row.h * 0.5},
+					g.atlas.white_uv, guide, g.atlas_texture,
+				)
+			}
+
+			if has_children {
+				points: [3][2]f32
+				if item.expanded {
+					points[0] = {axis + 3, centre - 3}
+					points[1] = {axis + 10, centre - 3}
+					points[2] = {axis + 6.5, centre + 3}
+				} else {
+					points[0] = {axis + 4, centre - 4}
+					points[1] = {axis + 4, centre + 4}
+					points[2] = {axis + 9, centre}
+				}
+				draw_polygon(
+					g.target, points[:],
+					Colour{r = ink.r, g = ink.g, b = ink.b, a = ink.a * 0.75},
+					g.atlas_texture,
+				)
+			}
+
 			label := Rect {
-				x = row.x + f32(TREE_PADDING) + indent,
+				x = axis + f32(TREE_ROW),
 				y = row.y,
-				w = row.w - f32(TREE_PADDING) * 2 - indent,
+				w = max(row.w - (axis - row.x) - f32(TREE_ROW) - f32(TREE_PADDING), 0),
 				h = row.h,
 			}
 			draw_text(g, text_style, item.text, label, ink)
 		}
+		//* A collapsed node hides its subtree for drawing, even while the node
+		//* itself is scrolled above the viewport.
+		if has_children && !item.expanded {hidden_depth = item.depth}
 		y += TREE_ROW
 	}
 	draw_pop_clip(g.target)
