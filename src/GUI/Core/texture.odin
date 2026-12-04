@@ -1,5 +1,4 @@
 package CalcUI_Core
-import "core:bytes"
 import "core:image/png"
 
 import "core:os"
@@ -56,7 +55,7 @@ texture_from_png :: proc(g: ^GUI, data: []u8) -> (Texture, bool) {
 	if sample_bytes < 1 {sample_bytes = 1}
 	stride := channels * sample_bytes
 
-	source := bytes.buffer_to_bytes(&image.pixels)
+	source := image.pixels[:]
 	if len(source) < w * h * stride {return {}, false}
 
 	pixels := make([]u8, w * h * 4, context.allocator)
