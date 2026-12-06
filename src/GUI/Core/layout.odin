@@ -627,7 +627,7 @@ container_max_child_size :: proc(g: ^GUI, w: ^Widget, skip: Widget_ID) -> Vec2 {
 		c := Widget_Get(g, child)
 		if c == nil {break}
 		next := c.next_sibling
-		if !c.absolute && child != skip {
+		if !c.absolute && (.Visible in c.state) && child != skip {
 			s := preferred_size_of(c)
 			size.x = max(size.x, s.x)
 			size.y = max(size.y, s.y)
@@ -638,8 +638,8 @@ container_max_child_size :: proc(g: ^GUI, w: ^Widget, skip: Widget_ID) -> Vec2 {
 }
 
 //* The size a box asks for: the largest child across the stack, and the
-//* children one after the other along it, with the separations between
-//* them. An absolute child takes no part in the stack.
+//* visible children one after the other along it, with the separations
+//* between them. An absolute or hidden child takes no part in the stack.
 container_box_size :: proc(g: ^GUI, w: ^Widget, vertical: bool) -> Vec2 {
 	size := Vec2{}
 	count := 0
@@ -647,7 +647,7 @@ container_box_size :: proc(g: ^GUI, w: ^Widget, vertical: bool) -> Vec2 {
 		c := Widget_Get(g, child)
 		if c == nil {break}
 		next := c.next_sibling
-		if !c.absolute {
+		if !c.absolute && (.Visible in c.state) {
 			s := preferred_size_of(c)
 			if vertical {
 				size.x = max(size.x, s.x)
@@ -685,7 +685,7 @@ container_split_size :: proc(g: ^GUI, w: ^Widget) -> Vec2 {
 		c := Widget_Get(g, child)
 		if c == nil {break}
 		next := c.next_sibling
-		if !c.absolute {
+		if !c.absolute && (.Visible in c.state) {
 			s := preferred_size_of(c)
 			if horizontal {
 				size.x += s.x
@@ -836,7 +836,7 @@ grid_place_children :: proc(
 		c := Widget_Get(g, child)
 		if c == nil {break}
 		next := c.next_sibling
-		if c.absolute {
+		if c.absolute || !(.Visible in c.state) {
 			child = next
 			continue
 		}
@@ -1479,7 +1479,13 @@ layout_absolute_children :: proc(g: ^GUI, w: ^Widget, content: Rect) {
 		if c == nil {break}
 		next := c.next_sibling
 		if c.absolute {
-			layout_node(g, child, resolve_child_rect(g, content, c), w.clip)
+			if .Visible in c.state {
+				layout_node(g, child, resolve_child_rect(g, content, c), w.clip)
+			} else {
+				//* A hidden absolute child takes no part in layout: it drops
+				//* the geometry it had until it is shown again.
+				hide_branch(g, c)
+			}
 		}
 		child = next
 	}
@@ -2453,7 +2459,7 @@ scroll_content_measure :: proc(g: ^GUI, w: ^Widget) -> Vec2 {
 		c := Widget_Get(g, child)
 		if c == nil {break}
 		next := c.next_sibling
-		if child != bar && !c.absolute {
+		if child != bar && !c.absolute && (.Visible in c.state) {
 			if c.width_dependent && widget_measures_children(g, c) {
 				measure_widget_at_width(g, c, child_width_of(c, max(c.min_size.x, 0)))
 			}

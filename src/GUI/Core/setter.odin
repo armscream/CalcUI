@@ -291,7 +291,9 @@ Widget_Set_Offsets :: proc(g: ^GUI, id: Widget_ID, offsets: Offset) {
 	invalidate(g, id, Dirty_Flags{.Arrange, .Hit})
 }
 
-//* Shows or hides a widget. Visibility does not affect layout.
+//* Shows or hides a widget. A hidden widget takes no part in layout: it is
+//* left out of its parent's flow, its separations and its measured size, and
+//* it is not drawn or hit. Showing it puts it back.
 Widget_Set_Visible :: proc(g: ^GUI, id: Widget_ID, visible: bool) {
 	w := Widget_Get(g, id)
 	if w == nil { return }
@@ -306,7 +308,10 @@ Widget_Set_Visible :: proc(g: ^GUI, id: Widget_ID, visible: bool) {
 	focus_release(g)
 	if g.active == id { g.active = INVALID_WIDGET_ID }
 	if g.slider_active == id { g.slider_active = INVALID_WIDGET_ID }
-	invalidate(g, id, Dirty_Flags{.Visual, .Hit})
+	//* Visibility changes which children take part in the flow, so the
+	//* parent's measured size and arrangement (and every ancestor's, through
+	//* the propagation) are stale.
+	invalidate(g, id, Dirty_Flags{.Measure, .Arrange, .Visual, .Hit})
 	access_mark_subtree(g, id)
 }
 

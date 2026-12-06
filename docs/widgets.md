@@ -44,7 +44,7 @@ Widget fields are public, but setters are the safe path: each marks only the aff
 | Setter | Changes |
 |---|---|
 | `Widget_Set_Text`, `Widget_Set_Text_Rules` | Text and input rules. |
-| `Widget_Set_Visible`, `Widget_Set_Enabled` | Visibility and enablement. |
+| `Widget_Set_Visible`, `Widget_Set_Enabled` | Visibility, layout participation and enablement. |
 | `Widget_Set_Style`, `Widget_Set_Variation`, `Widget_Set_Use_Theme` | Appearance and theme. |
 | `Widget_Set_Min_Size`, `Widget_Set_Custom_Min_Size`, `Widget_Set_Max_Size` | Size limits. |
 | `Widget_Set_Weight`, `Widget_Set_Size_Flags`, `Widget_Set_Stretch_Ratio`, `Widget_Set_Shrink_Weight` | Space sharing. |

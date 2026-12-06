@@ -9,6 +9,9 @@
 package CalcUI_Core
 //* Starts a snapshot of the children of a widget. Returns the length the
 //* stack had before the snapshot, and how many children were added.
+//*
+//* Invisible children are left out: a hidden widget takes no part in the
+//* layout of its parent, so it must not be measured, arranged, drawn or hit.
 children_begin :: proc(g: ^GUI, w: ^Widget) -> (base, count: int) {
 	if g == nil || w == nil {return}
 	base = len(g.children_scratch)
@@ -16,13 +19,13 @@ children_begin :: proc(g: ^GUI, w: ^Widget) -> (base, count: int) {
 	for child != INVALID_WIDGET_ID {
 		c := Widget_Get(g, child)
 		if c == nil {break}
-		append(&g.children_scratch, child)
+		if .Visible in c.state {append(&g.children_scratch, child)}
 		child = c.next_sibling
 	}
 	return base, len(g.children_scratch) - base
 }
 
-//* Like `children_begin`, but leaves the absolute children out. A
+//* Like `children_begin`, but leaves the absolute children out as well. A
 //* container that puts its children in cells of its own wants only the
 //* children that take part in the flow.
 children_begin_flow :: proc(g: ^GUI, w: ^Widget) -> (base, count: int) {
@@ -32,7 +35,7 @@ children_begin_flow :: proc(g: ^GUI, w: ^Widget) -> (base, count: int) {
 	for child != INVALID_WIDGET_ID {
 		c := Widget_Get(g, child)
 		if c == nil {break}
-		if !c.absolute {append(&g.children_scratch, child)}
+		if !c.absolute && (.Visible in c.state) {append(&g.children_scratch, child)}
 		child = c.next_sibling
 	}
 	return base, len(g.children_scratch) - base

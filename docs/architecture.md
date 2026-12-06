@@ -336,6 +336,8 @@ Measurement accounts for:
 - Widget-specific measurement behavior.
 - Content dimensions where applicable.
 
+Hidden children are left out of the flow, the separations and the measured size of their parent, so a container shrinks and reflows when a child is hidden. Hiding a widget invalidates its `Measure`, `Arrange`, `Visual` and `Hit` state, and showing it puts it back.
+
 Text measurement uses the same layout as drawing and is cached in `g.measure_cache`.
 
 Scrollable widgets maintain viewport size, content size, and scroll offset separately. Virtualized widgets can report their logical content size through the `content_size` kind hook without creating a widget for every item.
