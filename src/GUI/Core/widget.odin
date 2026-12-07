@@ -51,7 +51,8 @@ widget_type_interactive :: proc(type: Widget_Type) -> bool {
 	     .ToggleSwitch,
 	     .Segmented,
 	     .ComboBox,
-	     .Rating:
+	     .Rating,
+	     .SplitButton:
 		return true
 	}
 	return false

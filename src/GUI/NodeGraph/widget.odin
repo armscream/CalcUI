@@ -49,6 +49,7 @@ PALETTE_ROW :: Widgets.PALETTE_ROW
 Palette_Command :: Core.Palette_Command
 Pointer_Event :: Core.Pointer_Event
 Popup_Attach_To_Root :: Core.Popup_Attach_To_Root
+Popup_Close :: Core.Popup_Close
 Popup_Is_Open :: Core.Popup_Is_Open
 Popup_Open :: Core.Popup_Open
 RGBA :: Core.RGBA
@@ -74,14 +75,17 @@ Widget_Kind :: Core.Widget_Kind
 Widget_Release_Pointer :: Core.Widget_Release_Pointer
 Widget_Set_Text :: Core.Widget_Set_Text
 Widget_Set_Visible :: Core.Widget_Set_Visible
+Widget_Signals :: Core.Widget_Signals
 base_widget_opts :: Core.base_widget_opts
 combo_box_select :: Widgets.combo_box_select
+combo_box_selected :: Widgets.combo_box_selected
 command_palette_data :: Core.command_palette_data
 content_rect :: Core.content_rect
 draw_outline :: Core.draw_outline
 draw_polygon :: Core.draw_polygon
 draw_rect :: Core.draw_rect
 draw_round_border :: Core.draw_round_border
+draw_line :: Core.draw_line
 draw_stylebox_box :: Core.draw_stylebox_box
 draw_text :: Core.draw_text
 draw_thick_line :: Core.draw_thick_line
@@ -102,19 +106,19 @@ PORT_HIT_TOLERANCE :: 11
 COLLAPSE_BUTTON_SIZE :: 12
 RESIZE_HANDLE_SIZE :: 12
 
-NODE_COLOUR :: Colour{0.18, 0.20, 0.25, 1}
-NODE_PORT_INPUT_COLOUR :: Colour{0.45, 0.72, 0.95, 1}
-NODE_PORT_OUTPUT_COLOUR :: Colour{0.98, 0.72, 0.35, 1}
-NODE_PORT_WIRED_COLOUR :: Colour{0.45, 0.85, 0.55, 1}
-WIRE_COLOUR :: Colour{0.62, 0.66, 0.74, 1}
-NODE_SELECTED_COLOUR :: Colour{0.35, 0.74, 1.00, 1}
-NODE_HOVER_COLOUR :: Colour{0.55, 0.62, 0.72, 1}
-NODE_COMPATIBLE_COLOUR :: Colour{0.40, 0.90, 0.55, 1}
-NODE_INCOMPATIBLE_COLOUR :: Colour{0.95, 0.35, 0.35, 1}
-GRAPH_GRID_MINOR_COLOUR :: Colour{0.16, 0.18, 0.22, 1}
-GRAPH_GRID_MAJOR_COLOUR :: Colour{0.22, 0.25, 0.31, 1}
-GRAPH_MARQUEE_COLOUR :: Colour{0.35, 0.74, 1.0, 0.16}
-GRAPH_MARQUEE_BORDER_COLOUR :: Colour{0.35, 0.74, 1.0, 0.85}
+NODE_COLOUR :: Colour{0.09, 0.15, 0.36, 1}
+NODE_PORT_INPUT_COLOUR :: Colour{0.30, 0.72, 1.00, 1}
+NODE_PORT_OUTPUT_COLOUR :: Colour{1.00, 0.68, 0.22, 1}
+NODE_PORT_WIRED_COLOUR :: Colour{0.30, 0.92, 0.55, 1}
+WIRE_COLOUR :: Colour{0.30, 0.70, 1.00, 1}
+NODE_SELECTED_COLOUR :: Colour{0.36, 0.85, 1.00, 1}
+NODE_HOVER_COLOUR :: Colour{0.62, 0.85, 1.00, 1}
+NODE_COMPATIBLE_COLOUR :: Colour{0.30, 0.98, 0.55, 1}
+NODE_INCOMPATIBLE_COLOUR :: Colour{1.00, 0.28, 0.30, 1}
+GRAPH_GRID_MINOR_COLOUR :: Colour{0.10, 0.17, 0.36, 1}
+GRAPH_GRID_MAJOR_COLOUR :: Colour{0.18, 0.31, 0.64, 1}
+GRAPH_MARQUEE_COLOUR :: Colour{0.30, 0.78, 1.0, 0.18}
+GRAPH_MARQUEE_BORDER_COLOUR :: Colour{0.30, 0.78, 1.0, 0.85}
 
 Make_Node_Graph :: proc(g: ^GUI, parent: Widget_ID, opts: Node_Graph_Opts) -> Widget_ID {
 	node_graph_register_scene(g)
@@ -194,7 +198,12 @@ destroy_node_graph :: proc(g: ^GUI, id: Widget_ID, w: ^Widget) {
 		if Widget_Alive(g, d.menu) {Widget_Free(g, d.menu)}
 		d.menu = INVALID_WIDGET_ID
 		graph := cast(^Node_Graph)d.graph
-		if graph != nil {Graph_Free_Storage(graph)}
+		if graph != nil {
+			if graph.value_edit.index != 0 && Widget_Alive(g, graph.value_edit) {
+				Widget_Free(g, graph.value_edit)
+			}
+			Graph_Free_Storage(graph)
+		}
 	}
 }
 
@@ -208,6 +217,9 @@ reset_graph_transient :: proc(graph: ^Node_Graph) {
 	graph.hover_port = INVALID_GRAPH_PORT_ID
 	graph.hover_port_node = INVALID_GRAPH_NODE_ID
 	graph.hover_wire = INVALID_GRAPH_WIRE_ID
+	graph.hover_value_node = INVALID_GRAPH_NODE_ID
+	graph.hover_value_port = INVALID_GRAPH_PORT_ID
+	graph.value_edit_armed = false
 	graph.resize_node = INVALID_GRAPH_NODE_ID
 	clear(&graph.dragging_nodes)
 	clear(&graph.drag_starts)
@@ -565,6 +577,58 @@ graph_chamfer_path :: proc(points: []Vec2, count: int, radius: f32) -> ([32]Vec2
 	return out, out_count
 }
 
+//* Rounds every corner with a short quadratic Bezier, so a wire bends in a
+//* smooth curve instead of a single 45-degree cut.
+graph_round_path :: proc(points: []Vec2, count: int, radius: f32, samples := 6) -> ([96]Vec2, int) {
+	out: [96]Vec2
+	if count <= 0 {return out, 0}
+	if count == 1 {
+		out[0] = points[0]
+		return out, 1
+	}
+	out_count := 0
+	out[out_count] = points[0]
+	out_count += 1
+	for i in 1 ..< count - 1 {
+		prev := points[i - 1]
+		current := points[i]
+		next := points[i + 1]
+		in_x := current.x - prev.x
+		in_y := current.y - prev.y
+		in_len := math.sqrt(in_x * in_x + in_y * in_y)
+		out_x := next.x - current.x
+		out_y := next.y - current.y
+		out_len := math.sqrt(out_x * out_x + out_y * out_y)
+		if in_len <= 0.0001 || out_len <= 0.0001 {
+			if out_count < len(out) {
+				out[out_count] = current
+				out_count += 1
+			}
+			continue
+		}
+		r := min(radius, min(in_len, out_len) * 0.5)
+		start := Vec2{current.x - in_x / in_len * r, current.y - in_y / in_len * r}
+		end := Vec2{current.x + out_x / out_len * r, current.y + out_y / out_len * r}
+		for s in 0 ..= samples {
+			t := f32(s) / f32(samples)
+			mt := 1 - t
+			point := Vec2{
+				x = mt * mt * start.x + 2 * mt * t * current.x + t * t * end.x,
+				y = mt * mt * start.y + 2 * mt * t * current.y + t * t * end.y,
+			}
+			if out_count < len(out) {
+				out[out_count] = point
+				out_count += 1
+			}
+		}
+	}
+	if out_count < len(out) {
+		out[out_count] = points[count - 1]
+		out_count += 1
+	}
+	return out, out_count
+}
+
 graph_draw_wire_segments :: proc(
 	g: ^GUI,
 	graph: ^Node_Graph,
@@ -580,26 +644,33 @@ graph_draw_wire_segments :: proc(
 	path := Graph_Wire_Path_Of(graph, wire)
 	if path.count < 2 {return}
 
-	chamfered: [32]Vec2
+	rounded: [96]Vec2
 	points: []Vec2
 	count: int
 	if lod == .Dots {
 		points = path.points[:path.count]
 		count = path.count
 	} else {
-		chamfered, count = graph_chamfer_path(path.points[:], path.count, 6)
-		points = chamfered[:count]
+		//* A generous radius rounds the bends the way a flowchart wire reads.
+		rounded, count = graph_round_path(path.points[:], path.count, 18)
+		points = rounded[:count]
 	}
 	if count < 2 {return}
 
-	//* The glow sits under the core and gives the wire its light.
+	//* The glow sits under the core. A few SDF capsules of growing width and
+	//* falling alpha give a soft falloff instead of one hard wide line.
 	if lod == .Full && glow > 0 {
-		glow_colour := colour
-		glow_colour.a *= 0.22
-		for i in 1 ..< count {
-			previous := node_graph_screen_pos(graph, content, points[i - 1])
-			current := node_graph_screen_pos(graph, content, points[i])
-			draw_thick_line(g.target, {previous.x, previous.y}, {current.x, current.y}, glow, glow_colour, g.atlas_texture)
+		layers := 3
+		for layer in 0 ..< layers {
+			t := f32(layer) / f32(max(layers - 1, 1))
+			layer_width := glow * (2.0 - 1.3 * t)
+			glow_colour := colour
+			glow_colour.a *= 0.10 + 0.14 * t
+			for i in 1 ..< count {
+				previous := node_graph_screen_pos(graph, content, points[i - 1])
+				current := node_graph_screen_pos(graph, content, points[i])
+				draw_line(g.target, {previous.x, previous.y}, {current.x, current.y}, layer_width, glow_colour, g.atlas_texture)
+			}
 		}
 	}
 
@@ -613,7 +684,7 @@ graph_draw_wire_segments :: proc(
 			segment_colour = graph_blend_colour(source_colour, target_colour, t)
 			if wire.selected || graph.hover_wire == wire.id {segment_colour = colour}
 		}
-		draw_thick_line(g.target, {previous.x, previous.y}, {current.x, current.y}, width, segment_colour, g.atlas_texture)
+		draw_line(g.target, {previous.x, previous.y}, {current.x, current.y}, width, segment_colour, g.atlas_texture)
 	}
 
 	if lod == .Dots {return}
@@ -669,6 +740,12 @@ draw_graph_pending_wire :: proc(g: ^GUI, w: ^Widget, graph: ^Node_Graph, content
 	source_node := node_graph_node_of(graph, source_node_id)
 	if source == nil || source_node == nil {return}
 
+	//* The pending wire takes the colour of the pin it comes from, so a channel
+	//* wire reads red / green / blue from the first pixel of the drag.
+	if port_colour := Graph_Port_Colour(graph, source_node_id, source_port_id); port_colour.a > 0 {
+		colour = port_colour
+	}
+
 	from_pos := graph_port_position(graph, source_node, source_port_id)
 	target := graph.cursor_graph
 	if graph.hover_port.index != 0 {
@@ -703,14 +780,14 @@ draw_graph_pending_wire :: proc(g: ^GUI, w: ^Widget, graph: ^Node_Graph, content
 	mid := (a.x + b.x) * 0.5
 	if lod == .Full && glow > 0 {
 		glow_colour := colour
-		glow_colour.a *= 0.22
-		draw_thick_line(g.target, {a.x, a.y}, {mid, a.y}, glow, glow_colour, g.atlas_texture)
-		draw_thick_line(g.target, {mid, a.y}, {mid, b.y}, glow, glow_colour, g.atlas_texture)
-		draw_thick_line(g.target, {mid, b.y}, {b.x, b.y}, glow, glow_colour, g.atlas_texture)
+		glow_colour.a *= 0.35
+		draw_line(g.target, {a.x, a.y}, {mid, a.y}, glow, glow_colour, g.atlas_texture)
+		draw_line(g.target, {mid, a.y}, {mid, b.y}, glow, glow_colour, g.atlas_texture)
+		draw_line(g.target, {mid, b.y}, {b.x, b.y}, glow, glow_colour, g.atlas_texture)
 	}
-	draw_thick_line(g.target, {a.x, a.y}, {mid, a.y}, width, colour, g.atlas_texture)
-	draw_thick_line(g.target, {mid, a.y}, {mid, b.y}, width, colour, g.atlas_texture)
-	draw_thick_line(g.target, {mid, b.y}, {b.x, b.y}, width, colour, g.atlas_texture)
+	draw_line(g.target, {a.x, a.y}, {mid, a.y}, width, colour, g.atlas_texture)
+	draw_line(g.target, {mid, a.y}, {mid, b.y}, width, colour, g.atlas_texture)
+	draw_line(g.target, {mid, b.y}, {b.x, b.y}, width, colour, g.atlas_texture)
 }
 
 //* == Nodes ==
@@ -721,10 +798,15 @@ graph_node_bg :: proc(g: ^GUI, w: ^Widget, node: ^Graph_Node) -> Colour {
 	return graph_colour(g, w, GRAPH_THEME.node_bg, NODE_COLOUR)
 }
 
-//* The accent of the header of a node: the colour of its type.
+//* The accent of the header of a node: the explicit colour of its type. A
+//* type without one leaves the header on the theme's header_accent, instead
+//* of hashing the type name into an unrelated tint that greys the card.
 graph_node_accent :: proc(graph: ^Node_Graph, node: ^Graph_Node) -> Colour {
 	if node.type_name == "" {return {}}
-	return Graph_Type_Colour_Of(graph, node.type_name)
+	if index := Graph_Find_Type(graph, node.type_name); index >= 0 {
+		return graph.types[index].colour
+	}
+	return {}
 }
 
 draw_graph_node :: proc(
@@ -854,6 +936,23 @@ draw_graph_node :: proc(
 		draw_thick_line(g.target, {inner.x + inner.w - 9 * zoom, mid_y + 4 * zoom}, {inner.x + inner.w - 5 * zoom, mid_y}, 2 * zoom, ink, g.atlas_texture)
 	}
 	graph_draw_node_ports(g, w, graph, content, node, zoom, text_style, lod)
+
+	//* A type with a preview draws it in the room its height reserved below the
+	//* rows.
+	if lod == .Full && node.kind == .Normal && !node.collapsed {
+		if node_type := Graph_Node_Type_Of(graph, node);
+		   node_type != nil && node_type.preview != nil && node_type.preview_size.y > 0 {
+			margin := 6 * zoom
+			height := node_type.preview_size.y * zoom
+			body := Rect{
+				x = inner.x + margin,
+				y = inner.y + inner.h - height,
+				w = max(inner.w - margin * 2, 1),
+				h = max(height - margin, 1),
+			}
+			node_type.preview(g, graph, node, body, zoom)
+		}
+	}
 
 	if node.selected {
 		selected := graph_colour(g, w, GRAPH_THEME.selected, NODE_SELECTED_COLOUR)
@@ -1032,7 +1131,320 @@ graph_draw_node_ports :: proc(
 			label_rect.x = r.x + r.w - inset - half
 		}
 		draw_text(g, port_style, label, label_rect, colour)
+
+		//* An unconnected input pin shows its default as a small field on the
+		//* side of the row the output would take, so the value reads at the
+		//* pin. A click edits it in place.
+		if row.side == .Input && port.connections == 0 && port.default_value != nil &&
+		   layout.output_rows <= row.row {
+			graph_draw_pin_value(g, graph, node, port, r, metrics, zoom, label_style, centre.y)
+		}
 	}
+}
+
+//* The row a pin value field takes: the half opposite the label, matching the
+//* room an output label of the same row would use.
+graph_pin_value_row_rect :: proc(r: Rect, metrics: Graph_Metrics, zoom, centre_y: f32) -> Rect {
+	spacing := metrics.port_spacing * zoom
+	half := max((r.w - 24 * zoom) * 0.5, 1)
+	inset := 12 * zoom
+	return Rect{x = r.x + r.w - inset - half, y = centre_y - spacing * 0.5, w = half, h = spacing}
+}
+
+//* The field a pin value takes: the row inset by its border, shared by the
+//* draw and the in-place editor so the two land on the same pixels.
+graph_pin_value_box_rect :: proc(row: Rect, zoom: f32) -> Rect {
+	return Rect{
+		x = row.x + 2 * zoom,
+		y = row.y + 1 * zoom,
+		w = max(row.w - 4 * zoom, 1),
+		h = max(row.h - 2 * zoom, 1),
+	}
+}
+
+//* The inset the value text keeps from the field's left edge.
+graph_pin_value_text_inset :: proc(zoom: f32) -> f32 {return 3 * zoom}
+
+graph_value_editable :: proc(value: Graph_Value) -> bool {
+	switch v in value {
+	case bool, i32, f32, Vec2, Vec3, Colour:
+		return true
+	case string:
+		return false
+	}
+	return false
+}
+
+//* Draws the default of an unconnected input as a field at the pin. The editable
+//* kinds (bool, numbers, vectors and colours) open the in-place editor; a string
+//* keeps the inspector as its editor.
+graph_draw_pin_value :: proc(
+	g: ^GUI,
+	graph: ^Node_Graph,
+	node: ^Graph_Node,
+	port: ^Graph_Port,
+	r: Rect,
+	metrics: Graph_Metrics,
+	zoom: f32,
+	text_style: Text_Style,
+	centre_y: f32,
+) {
+	buf: [96]u8
+	text, ok := graph_value_to_text(buf[:], port.default_value)
+	if !ok || len(text) == 0 {return}
+
+	row := graph_pin_value_row_rect(r, metrics, zoom, centre_y)
+	box := graph_pin_value_box_rect(row, zoom)
+	hovered := graph.hover_value_node == node.id && graph.hover_value_port == port.id
+	bg := graph_value_fill_colour
+	if hovered && graph_value_editable(port.default_value) {
+		bg = graph_value_hover_colour
+	} else if !graph_value_editable(port.default_value) {
+		bg.a = 0.30
+	}
+	draw_rect(g, box, bg, max(2 * zoom, 1))
+	if hovered && graph_value_editable(port.default_value) {
+		draw_round_border(g, box, max(zoom, 1), graph_value_border_colour, max(2 * zoom, 1))
+	}
+
+	inset := graph_pin_value_text_inset(zoom)
+	style := text_style
+	style.size = clamp(metrics.pin_font_size * zoom, 7, 34)
+	style.align = .Left
+	style.valign = .Center
+	style.clip = true
+	style.overrun = .Ellipsis
+	draw_text(g, style, text, Rect{
+		x = box.x + inset,
+		y = box.y,
+		w = max(box.w - inset * 2, 1),
+		h = box.h,
+	}, graph_value_text_colour)
+}
+
+graph_value_fill_colour :: Colour{0.08, 0.10, 0.13, 0.55}
+graph_value_hover_colour :: Colour{0.24, 0.33, 0.45, 0.95}
+graph_value_border_colour :: Colour{0.35, 0.74, 1, 0.95}
+graph_value_text_colour :: Colour{0.88, 0.91, 0.97, 0.95}
+
+//* The unconnected input pin whose value field covers `point`, in the window
+//* coordinates the draw uses.
+graph_pin_value_at :: proc(
+	graph: ^Node_Graph,
+	content: Rect,
+	node: ^Graph_Node,
+	point: Vec2,
+) -> (Graph_Port_ID, bool) {
+	if graph == nil || node == nil {return INVALID_GRAPH_PORT_ID, false}
+	if node.kind != .Normal || node.collapsed {return INVALID_GRAPH_PORT_ID, false}
+	layout := Graph_Node_Rows(graph, node)
+	metrics := graph_metrics_of(graph)
+	zoom := graph_zoom_of(graph)
+	r := node_graph_node_screen_rect(graph, content, node)
+	for &port in node.ports {
+		if !port.alive || !port.visible {continue}
+		if port.direction != .Input || port.port_kind == .Exec {continue}
+		if port.connections > 0 || port.default_value == nil {continue}
+		if !graph_value_editable(port.default_value) {continue}
+		row := -1
+		for &item in layout.rows[:layout.count] {
+			if item.kind == .Pin && item.port_id == port.id {row = item.row; break}
+		}
+		if row < 0 || row < layout.output_rows {continue}
+		centre := node_graph_screen_pos(graph, content, Graph_Port_Position(graph, node, port.id))
+		rect := graph_pin_value_row_rect(r, metrics, zoom, centre.y)
+		if rect_contains(rect, point.x, point.y) {return port.id, true}
+	}
+	return INVALID_GRAPH_PORT_ID, false
+}
+
+//* Opens the in-place editor for a pin default. The box is a popup over the
+//* canvas, so it draws and takes its keys above every node.
+graph_open_value_edit :: proc(
+	g: ^GUI,
+	id: Widget_ID,
+	graph: ^Node_Graph,
+	content: Rect,
+	node: ^Graph_Node,
+	port_id: Graph_Port_ID,
+) {
+	if graph.value_edit.index != 0 {graph_value_edit_finish(g, id, graph)}
+	port := node_graph_port_of(graph, node.id, port_id)
+	if port == nil || port.default_value == nil {return}
+
+	metrics := graph_metrics_of(graph)
+	zoom := graph_zoom_of(graph)
+	r := node_graph_node_screen_rect(graph, content, node)
+	centre := node_graph_screen_pos(graph, content, Graph_Port_Position(graph, node, port.id))
+	//* The editor covers exactly the drawn field, so the value text and the
+	//* caret do not move or change size when the edit opens.
+	rect := graph_pin_value_box_rect(graph_pin_value_row_rect(r, metrics, zoom, centre.y), zoom)
+	inset := graph_pin_value_text_inset(zoom)
+	font_size := clamp(metrics.pin_font_size * zoom, 7, 34)
+
+	buf: [96]u8
+	text, _ := graph_value_to_text(buf[:], port.default_value)
+	edit := Make_Text_Box(g, g.root, Text_Box_Opts{
+		Base_Opts = Base_Opts{
+			name      = "node_graph_value_edit",
+			preset    = .Custom,
+			anchors   = {0, 0, 0, 0},
+			offsets   = {rect.x, rect.y, rect.x + rect.w, rect.y + rect.h},
+			use_theme = false,
+			style     = Style{
+				box  = StyleBox{
+					bg_color       = RGBA(0.08, 0.10, 0.13, 1),
+					border_color   = {
+						graph_value_border_colour, graph_value_border_colour,
+						graph_value_border_colour, graph_value_border_colour,
+					},
+					border_width   = {1, 1, 1, 1},
+					corner_radius  = {2, 2, 2, 2},
+					content_margin = {inset, 0, inset, 0},
+				},
+				//* Matches the node's value text, so the box shows the same glyphs
+				//* at the same size and the caret lands where the value was drawn.
+				text = Text_Style{size = font_size, colour = graph_value_text_colour},
+			},
+		},
+		text        = text,
+		shown_chars = -1,
+	})
+	if edit == INVALID_WIDGET_ID {return}
+	if signals := Widget_Signals(g, edit); signals != nil {
+		signals.on_submitted = graph_value_edit_submitted
+	}
+	Popup_Attach_To_Root(g, edit)
+	Popup_Open(g, edit)
+	graph.value_edit = edit
+	graph.value_edit_node = node.id
+	graph.value_edit_port = port_id
+	graph.value_edit_commit = false
+}
+
+//* The Enter key of an inline editor asks the graph to write its value back.
+//* The box cannot know its graph, so the graph is found by the widget it owns.
+graph_value_edit_submitted :: proc(g: ^GUI, id: Widget_ID, text: string) {
+	for w in g.widgets {
+		if w == nil {continue}
+		#partial switch &d in w.data {
+		case Node_Graph_Data:
+			graph := cast(^Node_Graph)d.graph
+			if graph != nil && graph.value_edit == id {
+				graph.value_edit_commit = true
+				return
+			}
+		}
+	}
+}
+
+//* Writes a pin default back and tears the editor down. A parse that fails or
+//* a value that did not change leaves the model untouched.
+graph_value_edit_finish :: proc(g: ^GUI, id: Widget_ID, graph: ^Node_Graph) {
+	if graph.value_edit.index == 0 {return}
+	edit := graph.value_edit
+	node_id := graph.value_edit_node
+	port_id := graph.value_edit_port
+	graph.value_edit = INVALID_WIDGET_ID
+	graph.value_edit_node = INVALID_GRAPH_NODE_ID
+	graph.value_edit_port = INVALID_GRAPH_PORT_ID
+	graph.value_edit_commit = false
+
+	text := ""
+	if w := Widget_Get(g, edit); w != nil {
+		#partial switch &d in w.data {
+		case Text_Box_Data:
+			text = d.text
+		}
+	}
+	graph_apply_pin_value(g, id, graph, node_id, port_id, text)
+
+	if Widget_Alive(g, edit) {
+		Popup_Close(g, edit)
+		Widget_Free(g, edit)
+	}
+	invalidate(g, id, DIRTY_ALL)
+}
+
+//* Throws the inline editor away without writing it back.
+graph_value_edit_cancel :: proc(g: ^GUI, id: Widget_ID, graph: ^Node_Graph) {
+	if graph.value_edit.index == 0 {return}
+	edit := graph.value_edit
+	graph.value_edit = INVALID_WIDGET_ID
+	graph.value_edit_node = INVALID_GRAPH_NODE_ID
+	graph.value_edit_port = INVALID_GRAPH_PORT_ID
+	graph.value_edit_commit = false
+	if Widget_Alive(g, edit) {
+		if Popup_Is_Open(g, edit) {Popup_Close(g, edit)}
+		Widget_Free(g, edit)
+	}
+	invalidate(g, id, DIRTY_ALL)
+}
+
+//* Splits a typed vector default ("0.5, 0.5, 0.5") into `count` floats.
+graph_pin_value_parts :: proc(text: string, count: int) -> (parts: [4]f32, ok: bool) {
+	split := strings.split(text, ",", context.temp_allocator)
+	defer delete(split, context.temp_allocator)
+	if len(split) < count {return {}, false}
+	for i in 0 ..< count {
+		value, parsed := strconv.parse_f32(strings.trim_space(split[i]))
+		if !parsed {return {}, false}
+		parts[i] = value
+	}
+	return parts, true
+}
+
+graph_apply_pin_value :: proc(
+	g: ^GUI,
+	id: Widget_ID,
+	graph: ^Node_Graph,
+	node_id: Graph_Node_ID,
+	port_id: Graph_Port_ID,
+	text: string,
+) {
+	port := node_graph_port_of(graph, node_id, port_id)
+	if port == nil || port.default_value == nil {return}
+
+	buf: [96]u8
+	current, _ := graph_value_to_text(buf[:], port.default_value)
+	trimmed := strings.trim_space(text)
+	if trimmed == current {return}
+
+	value: Graph_Value
+	#partial switch previous in port.default_value {
+	case bool:
+		lower := strings.to_lower(trimmed)
+		value = bool(lower == "true" || lower == "1")
+	case i32:
+		number, ok := strconv.parse_int(trimmed)
+		if !ok {return}
+		value = i32(number)
+	case f32:
+		number, ok := strconv.parse_f32(trimmed)
+		if !ok {return}
+		value = f32(number)
+	case Vec2:
+		parts, ok := graph_pin_value_parts(trimmed, 2)
+		if !ok {return}
+		value = Vec2{parts[0], parts[1]}
+	case Vec3:
+		parts, ok := graph_pin_value_parts(trimmed, 3)
+		if !ok {return}
+		value = Vec3{parts[0], parts[1], parts[2]}
+	case Colour:
+		parts, ok := graph_pin_value_parts(trimmed, 4)
+		if !ok {return}
+		value = Colour{parts[0], parts[1], parts[2], parts[3]}
+	case:
+		return
+	}
+
+	node_graph_undo_begin(g, id)
+	if live := node_graph_port_of(graph, node_id, port_id); live != nil {
+		live.default_value = value
+	}
+	node_graph_undo_commit(g, id, "pin value")
+	invalidate(g, id, Dirty_Flags{.Visual})
 }
 
 graph_value_to_text :: proc(buf: []u8, value: Graph_Value) -> (string, bool) {
@@ -1344,6 +1756,21 @@ post_update_node_graph :: proc(g: ^GUI, id: Widget_ID, w: ^Widget, dt: f32) {
 	d := node_graph_data(g, id)
 	graph_update_metrics(g, w, graph)
 
+	//* The inline editor of a pin default writes back when Enter is pressed or
+	//* when focus leaves the box.
+	if graph.value_edit.index != 0 {
+		if !Widget_Alive(g, graph.value_edit) {
+			graph.value_edit = INVALID_WIDGET_ID
+			graph.value_edit_commit = false
+		} else if !Popup_Is_Open(g, graph.value_edit) && !graph.value_edit_commit {
+			//* Escape closes the popup before the box is asked to submit, so a
+			//* box that is gone without submitting is a cancel.
+			graph_value_edit_cancel(g, id, graph)
+		} else if graph.value_edit_commit || g.focused != graph.value_edit {
+			graph_value_edit_finish(g, id, graph)
+		}
+	}
+
 	//* A menu that went away without a choice clears the pending wire.
 	if d != nil && Widget_Alive(g, d.menu) && !Popup_Is_Open(g, d.menu) && graph.menu_pending {
 		graph.menu_pending = false
@@ -1357,6 +1784,8 @@ post_update_node_graph :: proc(g: ^GUI, id: Widget_ID, w: ^Widget, dt: f32) {
 	switch graph.mode {
 	case .Pan:
 		g.cursor = .Grabbing
+	case .Zoom:
+		g.cursor = .Crosshair
 	case .Resize_Node, .Resize_Region:
 		g.cursor = .Resize_NW
 	case .Drag_Wire, .Reconnect_Wire:
@@ -1366,15 +1795,17 @@ post_update_node_graph :: proc(g: ^GUI, id: Widget_ID, w: ^Widget, dt: f32) {
 	case .Marquee:
 		g.cursor = .Crosshair
 	case .None:
-		graph_update_hover(g, graph, inside)
+		graph_update_hover(g, graph, inside, content)
 	}
 	graph_update_tooltip(g, graph, dt)
 }
 
 //* The node, the pin, the wire and the region under the pointer, and the
 //* cursor that goes with them.
-graph_update_hover :: proc(g: ^GUI, graph: ^Node_Graph, inside: bool) {
+graph_update_hover :: proc(g: ^GUI, graph: ^Node_Graph, inside: bool, content: Rect) {
 	graph.hover_region = INVALID_GRAPH_REGION_ID
+	graph.hover_value_node = INVALID_GRAPH_NODE_ID
+	graph.hover_value_port = INVALID_GRAPH_PORT_ID
 	if !inside {
 		graph.hover_node = INVALID_GRAPH_NODE_ID
 		graph.hover_port = INVALID_GRAPH_PORT_ID
@@ -1407,7 +1838,14 @@ graph_update_hover :: proc(g: ^GUI, graph: ^Node_Graph, inside: bool) {
 	graph.hover_wire = INVALID_GRAPH_WIRE_ID
 	if graph.hover_node.index != 0 {
 		hovered := node_graph_node_of(graph, graph.hover_node)
-			if hovered != nil && rect_contains(graph_collapse_rect(graph, hovered), graph.cursor_graph.x, graph.cursor_graph.y) {
+		if port_id, on_value := graph_pin_value_at(graph, content, hovered, g.pointer);
+		   hovered != nil && on_value {
+			graph.hover_value_node = hovered.id
+			graph.hover_value_port = port_id
+			g.cursor = .Text
+			return
+		}
+		if hovered != nil && rect_contains(graph_collapse_rect(graph, hovered), graph.cursor_graph.x, graph.cursor_graph.y) {
 			g.cursor = .Pointer
 		} else if hovered != nil && hovered.resizable && !hovered.collapsed &&
 		   rect_contains(graph_resize_rect(graph, hovered), graph.cursor_graph.x, graph.cursor_graph.y) {
@@ -1437,6 +1875,7 @@ pointer_node_graph :: proc(g: ^GUI, id: Widget_ID, w: ^Widget, e: Pointer_Event)
 
 	switch e.kind {
 	case .Wheel:
+		if graph.value_edit.index != 0 {graph_value_edit_finish(g, id, graph)}
 		if !in_content || e.amount == 0 {return}
 		zoom := graph_zoom_of(graph) * math.pow_f32(graph.zoom_step, e.amount)
 		node_graph_zoom_at(g, id, graph, content, e.pos, zoom)
@@ -1446,6 +1885,7 @@ pointer_node_graph :: proc(g: ^GUI, id: Widget_ID, w: ^Widget, e: Pointer_Event)
 		Event_Handled(g)
 
 	case .Down:
+		if graph.value_edit.index != 0 {graph_value_edit_finish(g, id, graph)}
 		graph.cursor_graph = node_graph_graph_pos(graph, content, e.pos)
 		switch e.button {
 		case .Middle:
@@ -1477,6 +1917,14 @@ pointer_node_graph :: proc(g: ^GUI, id: Widget_ID, w: ^Widget, e: Pointer_Event)
 				graph.pan_scroll.y - delta.y,
 			}
 			graph_view_sync(graph)
+			invalidate(g, id, Dirty_Flags{.Visual})
+		case .Zoom:
+			//* Drag up to zoom in, down to zoom out, anchored at the press
+			//* point so the graph does not slide under the cursor.
+			dy := e.pos.y - graph.zoom_origin.y
+			factor := math.pow_f32(1.008, -dy)
+			zoom := clamp(graph.zoom_start * factor, graph.min_zoom, graph.max_zoom)
+			node_graph_zoom_at(g, id, graph, content, graph.zoom_origin, zoom)
 			invalidate(g, id, Dirty_Flags{.Visual})
 		case .Marquee:
 			graph.marquee_end = graph.cursor_graph
@@ -1552,6 +2000,7 @@ graph_left_down :: proc(
 ) {
 	point := node_graph_graph_pos(graph, content, pos)
 	graph.cursor_graph = point
+	graph.value_edit_armed = false
 
 	node_id := graph_node_at_position(graph, point)
 	node := node_graph_node_of(graph, node_id)
@@ -1583,6 +2032,17 @@ graph_left_down :: proc(
 			graph.drag_origin = point
 			graph_begin_region_drag(graph, region)
 			invalidate(g, id, DIRTY_ALL)
+			return
+		}
+	}
+
+	//* A click on the default of an unconnected input arms the inline editor.
+	//* It opens on release, because the canvas takes the focus on the press.
+	if node != nil {
+		if value_port, on_value := graph_pin_value_at(graph, content, node, pos); on_value {
+			graph.value_edit_armed = true
+			graph.value_edit_arm_node = node.id
+			graph.value_edit_arm_port = value_port
 			return
 		}
 	}
@@ -1650,6 +2110,26 @@ graph_left_down :: proc(
 			graph.callbacks.wire_double_click(g, id, wire_id, point)
 		}
 		return
+	}
+
+	//* Empty canvas: the inspector's nav mode picks what a drag does, so a
+	//* mousepad or a left drag can pan or zoom instead of box-selecting.
+	switch graph.nav_mode {
+	case .Pan:
+		graph.mode = .Pan
+		graph.pan_origin = pos
+		graph.pan_scroll = graph.scroll
+		Widget_Capture_Pointer(g, id)
+		invalidate(g, id, Dirty_Flags{.Visual})
+		return
+	case .Zoom:
+		graph.mode = .Zoom
+		graph.zoom_origin = pos
+		graph.zoom_start = graph_zoom_of(graph)
+		Widget_Capture_Pointer(g, id)
+		invalidate(g, id, Dirty_Flags{.Visual})
+		return
+	case .Marquee:
 	}
 
 	//* Empty canvas starts a marquee.
@@ -1898,6 +2378,18 @@ graph_snap_wire_target :: proc(
 
 graph_left_up :: proc(g: ^GUI, id: Widget_ID, graph: ^Node_Graph, content: Rect, pos: Vec2) {
 	graph.cursor_graph = node_graph_graph_pos(graph, content, pos)
+	if graph.value_edit_armed {
+		graph.value_edit_armed = false
+		arm_node := graph.value_edit_arm_node
+		arm_port := graph.value_edit_arm_port
+		if node := node_graph_node_of(graph, arm_node); node != nil {
+			if port_id, on_value := graph_pin_value_at(graph, content, node, pos);
+			   on_value && port_id == arm_port {
+				graph_open_value_edit(g, id, graph, content, node, port_id)
+			}
+		}
+		return
+	}
 	switch graph.mode {
 	case .Marquee:
 		graph.marquee_end = graph.cursor_graph
@@ -1933,7 +2425,7 @@ graph_left_up :: proc(g: ^GUI, id: Widget_ID, graph: ^Node_Graph, content: Rect,
 	case .Reconnect_Wire:
 		graph_update_wire_target(graph)
 		graph_drop_reconnect(g, id, graph)
-	case .Pan:
+	case .Pan, .Zoom:
 		graph.mode = .None
 		Widget_Release_Pointer(g)
 	case .None:
@@ -2114,7 +2606,7 @@ graph_cancel_interaction :: proc(g: ^GUI, id: Widget_ID, graph: ^Node_Graph) -> 
 		node_graph_undo_cancel(g, id)
 	case .Drag_Wire, .Reconnect_Wire:
 		graph.menu_pending = false
-	case .Pan:
+	case .Pan, .Zoom:
 		Widget_Release_Pointer(g)
 	case .Marquee:
 	case .None:
@@ -2568,10 +3060,16 @@ Inspector_Tab :: struct {
 	rect:  Rect,
 }
 
+//* The label of each navigation mode, in Graph_Nav_Mode order.
+@(private)
+INSPECTOR_NAV_ITEMS := [3]string{"Select", "Pan", "Zoom"}
+
 Node_Graph_Inspector_State :: struct {
 	graph:       Widget_ID,
 	status:      Widget_ID,
 	body:        Widget_ID,
+	nav_combo:   Widget_ID,
+	nav_index:   int,
 	desc:        Graph_Inspector_Desc,
 	desc_live:   bool,
 	rows:        [dynamic]Widget_ID,
@@ -2626,13 +3124,32 @@ Make_Node_Graph_Inspector :: proc(g: ^GUI, parent: Widget_ID, opts: Node_Graph_I
 			Base_Opts = Base_Opts{
 				name = "inspector_status",
 				anchors = {0, 0, 1, 0},
-				offsets = {left = 8, top = 4, right = -8, bottom = 30},
+				offsets   = {left = 8, top = 4, right = -8, bottom = 28},
 				size_flags_h = {.Fill},
-				style = Style{text = Text_Style{colour = RGBA(0.72, 0.78, 0.88, 1), overrun = .Ellipsis}},
+				style = Style{text = Text_Style{overrun = .Ellipsis}},
+				variation = "dim",
 			},
 			text = "Nothing selected",
 		})
-		top = 34
+		// The navigation gesture for a drag on empty canvas: box select, pan
+		// or zoom, mirroring a mousepad's two-finger drag.
+		nav_initial := i32(0)
+		if model := node_graph_of(g, opts.graph); model != nil {nav_initial = i32(model.nav_mode)}
+		state.nav_index = int(nav_initial)
+		state.nav_combo = Make_Combo_Box(g, id, Combo_Box_Opts{
+			Base_Opts = Base_Opts{
+				name = "inspector_nav",
+				anchors = {0, 0, 1, 0},
+				offsets = {left = 8, top = 32, right = -8, bottom = 56},
+				size_flags_h = {.Fill},
+				use_theme = true,
+			},
+			items = INSPECTOR_NAV_ITEMS[:],
+		})
+		if state.nav_combo != INVALID_WIDGET_ID {
+			combo_box_select(g, state.nav_combo, int(nav_initial))
+		}
+		top = 60
 	}
 	if state.show_tabs {
 		state.tabs_top = top
@@ -2683,7 +3200,9 @@ draw_node_graph_inspector :: proc(g: ^GUI, id: Widget_ID, w: ^Widget, content: R
 		rect := Rect{x = x, y = y, w = width, h = NODE_GRAPH_INSPECTOR_TAB_HEIGHT - 6}
 		item.rect = rect
 		active := item.key == data.active
-		colour := active ? RGBA(0.94, 0.96, 1.0, 1) : RGBA(0.58, 0.64, 0.74, 1)
+		ink := resolved_text_colour(g, id, w)
+		colour := active ? ink : Scale_Colour(ink, 0.68)
+		if colour.a <= 0 {colour = active ? RGBA(0.94, 0.96, 1.0, 1) : RGBA(0.58, 0.64, 0.74, 1)}
 		draw_text(g, style, item.text, rect, colour)
 		if active {
 			draw_thick_line(
@@ -2715,11 +3234,31 @@ pointer_node_graph_inspector :: proc(g: ^GUI, id: Widget_ID, w: ^Widget, e: Poin
 	}
 }
 
+//* Applies the nav-mode combo to the graph and keeps the combo in step with
+//* the mode. The combo is the only control that changes it.
+inspector_sync_nav :: proc(g: ^GUI, data: ^Node_Graph_Inspector_State) {
+	if data.nav_combo == INVALID_WIDGET_ID || data.graph == INVALID_WIDGET_ID {return}
+	graph := node_graph_of(g, data.graph)
+	if graph == nil {return}
+	selected := combo_box_selected(g, data.nav_combo)
+	if selected >= 0 && selected < len(INSPECTOR_NAV_ITEMS) {
+		if Graph_Nav_Mode(selected) != graph.nav_mode {
+			graph.nav_mode = Graph_Nav_Mode(selected)
+			invalidate(g, data.graph, Dirty_Flags{.Visual})
+		}
+		data.nav_index = selected
+	} else if data.nav_index != int(graph.nav_mode) {
+		combo_box_select(g, data.nav_combo, int(graph.nav_mode))
+		data.nav_index = int(graph.nav_mode)
+	}
+}
+
 //* The body of the fields follows the width of the inspector, so a panel
 //* that was resized still lays its editors out.
 post_update_node_graph_inspector :: proc(g: ^GUI, id: Widget_ID, w: ^Widget, dt: f32) {
 	data := node_graph_inspector_state(g, id)
 	if data == nil {return}
+	inspector_sync_nav(g, data)
 	width := max(w.rect.w - 12, 120)
 	if width == data.content_width {return}
 	data.content_width = width
@@ -2858,6 +3397,9 @@ inspector_rebuild :: proc(g: ^GUI, data: ^Node_Graph_Inspector_State, graph: ^No
 	clear(&data.rows)
 	clear(&data.row_tab)
 	clear(&data.bindings)
+	// The tab labels borrow strings from data.texts, so drop them before the
+	// strings are freed; otherwise an empty selection draws stale, freed text.
+	clear(&data.tab_items)
 	for text in data.texts {delete(text, context.allocator)}
 	clear(&data.texts)
 	if data.desc_live {
@@ -2877,6 +3419,7 @@ inspector_rebuild :: proc(g: ^GUI, data: ^Node_Graph_Inspector_State, graph: ^No
 			text = "Select a node, a wire or a region.",
 		}))
 		append(&data.row_tab, "")
+		inspector_size_content(g, data)
 		return
 	}
 
@@ -2905,7 +3448,8 @@ inspector_rebuild :: proc(g: ^GUI, data: ^Node_Graph_Inspector_State, graph: ^No
 			if section.title != "" {
 				append(&data.rows, Make_Label(g, data.body, Label_Opts{
 					Base_Opts = Base_Opts{name = "inspector_section", size_flags_h = {.Fill}, min_size = {0, 22},
-						style = Style{text = Text_Style{colour = RGBA(0.62, 0.70, 0.82, 1), transform = .Upper}},
+						style = Style{text = Text_Style{transform = .Upper}},
+						variation = "dim",
 					},
 					text = inspector_keep(g, data, section.title),
 				}))

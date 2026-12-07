@@ -62,6 +62,8 @@ Popup_Menu_Select :: proc(g: ^GUI, id: Widget_ID, index: int) {
 }
 
 POPUP_ROW :: 24
+POPUP_CHECK_GUTTER :: f32(16)
+POPUP_CHECK_SIZE :: f32(11)
 
 popup_menu_size :: proc(g: ^GUI, id: Widget_ID) -> Vec2 {
 	w := Widget_Get(g, id)
@@ -70,9 +72,11 @@ popup_menu_size :: proc(g: ^GUI, id: Widget_ID) -> Vec2 {
 	margin := style.box.content_margin
 	width := f32(0)
 	count := 0
+	gutter := f32(0)
 
 	#partial switch d in w.data {
 	case Popup_Menu_Data:
+		if d.checkable do gutter = POPUP_CHECK_GUTTER
 		for item in d.items {
 			count += 1
 			width = max(width, text_measure(g, style.text, item.text, 0).x)
@@ -80,7 +84,7 @@ popup_menu_size :: proc(g: ^GUI, id: Widget_ID) -> Vec2 {
 	}
 	if count == 0 {return {}}
 
-	width += 16 + margin[0] + margin[2]
+	width += 16 + gutter + margin[0] + margin[2]
 	height := f32(count * POPUP_ROW) + margin[1] + margin[3]
 	return Vec2{x = width, y = height}
 }
@@ -181,13 +185,43 @@ draw_popup_menu :: proc(g: ^GUI, id: Widget_ID, w: ^Widget, content: Rect) {
 				if index == lit {
 					draw_rect(g, Rect{x = content.x, y = y, w = content.w, h = POPUP_ROW}, RGBA(0.16, 0.42, 0.82, 1), 0)
 				}
-				label := Rect{x = content.x + 8, y = y, w = content.w - 16, h = POPUP_ROW}
 				ink := resolved_text_colour(g, id, w)
 				if item.disabled {ink = Scale_Colour(ink, 0.5)}
+				x := content.x + 8
+				if d.checkable {
+					draw_popup_checkbox(g, content.x + 4, y, item.checked, ink)
+					x += POPUP_CHECK_GUTTER
+				}
+				label := Rect{x = x, y = y, w = content.x + content.w - 8 - x, h = POPUP_ROW}
 				draw_text(g, row_style, item.text, label, ink)
 			}
 			y += POPUP_ROW
 		}
+	}
+}
+
+// draw_popup_checkbox puts a checkbox in the leading gutter of a checkable
+// menu row, ticked when the row is the selected one.
+@(private)
+draw_popup_checkbox :: proc(g: ^GUI, x, y: f32, checked: bool, colour: Colour) {
+	box_rect := Rect {
+		x = x,
+		y = y + (POPUP_ROW - POPUP_CHECK_SIZE) * 0.5,
+		w = POPUP_CHECK_SIZE,
+		h = POPUP_CHECK_SIZE,
+	}
+	box := StyleBox {
+		border_color  = {colour, colour, colour, colour},
+		border_width  = {1, 1, 1, 1},
+		corner_radius = {2, 2, 2, 2},
+		anti_aliasing = true,
+	}
+	draw_stylebox_box(g, box_rect, &box)
+	if checked {
+		ax := box_rect.x + 2.2
+		cy := box_rect.y + POPUP_CHECK_SIZE * 0.5
+		draw_thick_line(g.target, {ax, cy}, {ax + 2, cy + 2.4}, 1.6, colour, g.atlas_texture)
+		draw_thick_line(g.target, {ax + 2, cy + 2.4}, {ax + 6.6, cy - 2.6}, 1.6, colour, g.atlas_texture)
 	}
 }
 

@@ -409,6 +409,14 @@ Gizmo3D_Data :: struct {
 	active:          Gizmo3D_Handle,
 	drag_start:      Vec2,
 	drag_transform:  Gizmo3D_Transform,
+	// Drag basis captured at pointer-down. Recomputing the projected
+	// pixels-per-unit and axis directions from the live transform every
+	// frame makes the mapping non-linear (perspective depth changes as the
+	// object moves), so the whole drag uses the basis it started with.
+	drag_pivot:      Vec2,
+	drag_axes:       [3]Vec3,
+	drag_ppi:        [3]f32,
+	drag_dir:        [3]Vec2,
 	on_changed:      proc(g: ^GUI, id: Widget_ID, transform: Gizmo3D_Transform),
 	on_begin:        proc(g: ^GUI, id: Widget_ID, handle: Gizmo3D_Handle),
 	on_end:          proc(g: ^GUI, id: Widget_ID, handle: Gizmo3D_Handle),
@@ -512,6 +520,29 @@ Button_Opts :: struct {
 	text:       string,
 	on_pressed: proc(g: ^GUI, id: Widget_ID),
 	text_align: Button_Align,
+}
+
+// Split_Button_Data backs a button split into a primary region and a menu
+// region by a theme-coloured seam. The primary region shows `text` and fires
+// `on_pressed` (or opens the menu when there is none); the menu region always
+// opens the popup of `items`.
+Split_Button_Data :: struct {
+	text:       string,
+	items:      [dynamic]string,
+	selected:   int,
+	popup:      Widget_ID,
+	open:       bool,
+	on_pressed: proc(g: ^GUI, id: Widget_ID),
+}
+
+Split_Button_Opts :: struct {
+	Base_Opts:  Base_Opts,
+	text:       string,
+	items:      []string,
+	// disabled marks menu rows that are shown greyed and cannot be picked.
+	disabled:   []bool,
+	selected:   int,
+	on_pressed: proc(g: ^GUI, id: Widget_ID),
 }
 
 Label_Opts :: struct {
@@ -883,6 +914,10 @@ Popup_Menu_Data :: struct {
 	selected: int,
 	visible:  bool,
 	owner:    Widget_ID,
+	// checkable reserves a leading gutter and draws a check beside the items
+	// that are checked. A single-select menu (a split button) keeps one row
+	// checked to mirror its selected mode.
+	checkable: bool,
 }
 
 Popup_Menu_Opts :: struct {

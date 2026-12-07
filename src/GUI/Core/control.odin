@@ -57,6 +57,10 @@ hits_that_take_the_mouse :: proc(g: ^GUI, id: Widget_ID, p: Vec2, out: ^[dynamic
 
 wheel_chain :: proc(g: ^GUI, global: Vec2) -> (chain: []Widget_ID, local: Vec2) {
 	clear(&g.chain_scratch)
+	if pid, plocal, ok := top_popup_under_pointer(g, global); ok {
+		collect_hits(g, pid, plocal, &g.chain_scratch)
+		if len(g.chain_scratch) > 0 { return g.chain_scratch[:], plocal }
+	}
 	for i := len(g.floats) - 1; i >= 0; i -= 1 {
 		f := g.floats[i]
 		local = Vec2{global.x - f.pos.x, global.y - f.pos.y}

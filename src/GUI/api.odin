@@ -205,6 +205,11 @@ combo_box_select :: Widgets.combo_box_select
 combo_box_selected :: Widgets.combo_box_selected
 slider_value :: Widgets.slider_value
 combo_box_text :: Widgets.combo_box_text
+split_button_close :: Widgets.split_button_close
+split_button_is_open :: Widgets.split_button_is_open
+split_button_open :: Widgets.split_button_open
+split_button_select :: Widgets.split_button_select
+split_button_selected :: Widgets.split_button_selected
 Colour :: Core.Colour
 Combo_Box_Data :: Core.Combo_Box_Data
 Combo_Box_Item :: Core.Combo_Box_Item
@@ -539,6 +544,7 @@ Make_Separator :: Widgets.Make_Separator
 Make_Slider :: Widgets.Make_Slider
 Make_Spin_Box :: Widgets.Make_Spin_Box
 Make_Split :: Widgets.Make_Split
+Make_Split_Button :: Widgets.Make_Split_Button
 Make_Tab_Bar :: Widgets.Make_Tab_Bar
 Make_Tab_Container :: Widgets.Make_Tab_Container
 Make_Tabs :: Widgets.Make_Tabs
@@ -733,6 +739,8 @@ slider_set_value :: Core.slider_set_value
 Spin_Box_Data :: Core.Spin_Box_Data
 Spin_Box_Opts :: Core.Spin_Box_Opts
 spin_box_set_value :: Widgets.spin_box_set_value
+Split_Button_Data :: Core.Split_Button_Data
+Split_Button_Opts :: Core.Split_Button_Opts
 Split_Data :: Core.Split_Data
 Split_Direction :: Core.Split_Direction
 Split_Opts :: Core.Split_Opts
@@ -1167,6 +1175,7 @@ Init_GUI_With_Atlas_Checked :: proc(width, height: i32, backend: Backend, atlas_
 
 New_Widget :: proc(g: ^GUI, type: Widget_Type, parent: Widget_ID, opts: Widget_Opts = {}) -> Widget_ID {
 	if type == .Button { Widgets.button_kind_register(g) }
+	if type == .SplitButton { Widgets.split_button_kind_register(g) }
 	return Core.New_Widget(g, type, parent, opts)
 }
 

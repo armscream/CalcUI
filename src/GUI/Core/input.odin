@@ -8,7 +8,31 @@ package CalcUI_Core
 import "core:math"
 HEADER_HEIGHT :: 24
 
+// top_popup_under_pointer gives the open popup under the pointer the first
+// claim on a press. A popup is a window over the rest of the UI, so a widget
+// that happens to sit under it in the tree or the z order must not take the
+// click. Returns the popup and the point in its own coordinate space.
+top_popup_under_pointer :: proc(g: ^GUI, global: Vec2) -> (id: Widget_ID, local: Vec2, ok: bool) {
+	id = Popup_Top(g)
+	if id == INVALID_WIDGET_ID {id = INVALID_WIDGET_ID; return}
+	w := Widget_Get(g, id)
+	if w == nil || !(.Visible in w.state) {id = INVALID_WIDGET_ID; return}
+	rect := widget_global_rect(g, id)
+	if !rect_contains(rect, global.x, global.y) {id = INVALID_WIDGET_ID; return}
+	if fi := float_index_of(g, id); fi != FLOAT_NONE {
+		f := g.floats[fi]
+		local = Vec2{global.x - f.pos.x, global.y - f.pos.y}
+	} else {
+		local = main_window_pos(g, global)
+	}
+	ok = true
+	return
+}
+
 hit_test_top :: proc(g: ^GUI, global: Vec2) -> (id: Widget_ID, local: Vec2) {
+	if pid, plocal, ok := top_popup_under_pointer(g, global); ok {
+		return hit_test(g, pid, plocal), plocal
+	}
 	for i := len(g.floats) - 1; i >= 0; i -= 1 {
 		f := g.floats[i]
 		local = Vec2{global.x - f.pos.x, global.y - f.pos.y}
@@ -24,6 +48,10 @@ hit_test_top :: proc(g: ^GUI, global: Vec2) -> (id: Widget_ID, local: Vec2) {
 
 pointer_chain :: proc(g: ^GUI, global: Vec2) -> (chain: []Widget_ID, local: Vec2) {
 	clear(&g.chain_scratch)
+	if pid, plocal, ok := top_popup_under_pointer(g, global); ok {
+		hits_that_take_the_mouse(g, pid, plocal, &g.chain_scratch)
+		if len(g.chain_scratch) > 0 { return g.chain_scratch[:], plocal }
+	}
 	for i := len(g.floats) - 1; i >= 0; i -= 1 {
 		f := g.floats[i]
 		local = Vec2{global.x - f.pos.x, global.y - f.pos.y}
@@ -172,28 +200,38 @@ handle_mouse_down :: proc(g: ^GUI, e: Mouse_Down_Event) {
 		return
 	}
 
-	if host, tab, button := tab_at(g, e.global); tab != INVALID_WIDGET_ID {
-		//* A close cross is checked before the tab is activated, so a press on it
-		//* never changes the visible tab.
-		if tab_widget := Widget_Get(g, tab); tab_widget != nil && tab_widget.tab_closable {
-			close := tab_close_rect(button)
-			if rect_contains(close, e.pos.x, e.pos.y) {
-				tab_request_close(g, host, tab)
-				return
+	// An open popup owns the press. Tab, resize-grip and drag handling scan
+	// the whole tree, so without this a viewport tab or splitter under the
+	// popup would steal its click.
+	_, _, popup_hit := top_popup_under_pointer(g, e.global)
+	if !popup_hit {
+		// Only let a tab take the press when the tab strip is actually the thing
+		// on top. A dropdown panel over the strip must win the click, the way its
+		// z order already wins the draw.
+		if host, tab, button := tab_at(g, e.global);
+		   tab != INVALID_WIDGET_ID && (hot == host || is_descendant(g, host, hot)) {
+			//* A close cross is checked before the tab is activated, so a press on it
+			//* never changes the visible tab.
+			if tab_widget := Widget_Get(g, tab); tab_widget != nil && tab_widget.tab_closable {
+				close := tab_close_rect(button)
+				if rect_contains(close, e.pos.x, e.pos.y) {
+					tab_request_close(g, host, tab)
+					return
+				}
 			}
+			set_active_tab(g, host, tab)
+			if !drag_start_tab(g, tab, e.pos, button, e.global) {
+				g.active = INVALID_WIDGET_ID
+			}
+			return
 		}
-		set_active_tab(g, host, tab)
-		if !drag_start_tab(g, tab, e.pos, button, e.global) {
-			g.active = INVALID_WIDGET_ID
+		if id, edges := find_resize_grip(g, e.global); id != INVALID_WIDGET_ID {
+			resize_begin(g, id, edges, e.global)
+			return
 		}
-		return
-	}
-	if id, edges := find_resize_grip(g, e.global); id != INVALID_WIDGET_ID {
-		resize_begin(g, id, edges, e.global)
-		return
-	}
-	if drag_start(g, hot, e.pos, e.global) {
-		return
+		if drag_start(g, hot, e.pos, e.global) {
+			return
+		}
 	}
 	focus_click(g, hot, local, e.clicks)
 }
@@ -750,15 +788,19 @@ tree_select_item :: proc(g: ^GUI, id: Widget_ID, index: int) {
 	if w == nil {return}
 	#partial switch &d in w.data {
 	case Tree_Data:
-		if index < 0 || index >= len(d.items) {return}
+		//* A negative index clears the selection; the facade documents -1 that
+		//* way so a view can mirror an external selection being dropped.
+		if index < -1 || index >= len(d.items) {return}
 		for &item in d.items {item.selected = false}
-		d.items[index].selected = true
 		d.selected = index
-		content := tree_content(g, w)
-		tree_scroll_to_item(&d, index, content.h)
+		if index >= 0 {
+			d.items[index].selected = true
+			content := tree_content(g, w)
+			tree_scroll_to_item(&d, index, content.h)
+		}
 	}
 	invalidate(g, id, Dirty_Flags{.Visual})
-	signal_item_selected(g, id, index)
+	if index >= 0 do signal_item_selected(g, id, index)
 }
 
 //* Clamps the value, snaps it to the configured step and emits value-changed.

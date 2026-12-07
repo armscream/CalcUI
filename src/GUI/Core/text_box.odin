@@ -1668,7 +1668,18 @@ text_box_draw_line :: proc(
 ) {
 	clusters := text_box_line_clusters(geom, 0)
 	win := text_box_window(clusters, text_box_shown_chars(d), d.scroll_chars, content.w)
-	caret := text_input_caret_rect(g, id, content)
+	//* A box of one line that overflows shows its scroll bar along the bottom,
+	//* so the text and the caret are placed above it instead of under it. The
+	//* bar keeps only the room the line does not need.
+	field := content
+	bar_h: f32
+	if win.count < len(clusters) {
+		line_h := geom.lines[0].height
+		if line_h <= 0 do line_h = f.line_height
+		bar_h = text_box_h_bar_height(content.h, line_h)
+		field.h = max(content.h - bar_h, 1)
+	}
+	caret := text_input_caret_rect(g, id, field)
 	start := min(d.sel_start, d.sel_end)
 	end := max(d.sel_start, d.sel_end)
 	if start != end {
@@ -1686,7 +1697,7 @@ text_box_draw_line :: proc(
 	}
 
 	//* The text itself, moved by the scroll of the window.
-	box := Rect{x = content.x - win.x, y = content.y, w = content.w, h = content.h}
+	box := Rect{x = content.x - win.x, y = field.y, w = content.w, h = field.h}
 	if win.width < content.w {
 		//* The window shows no more characters than the program allows,
 		//* and the text past the end of it is cut away.
@@ -1707,8 +1718,17 @@ text_box_draw_line :: proc(
 
 	//* The scroll bar at the bottom of the box.
 	if win.count < len(clusters) {
-		text_box_draw_scrollbar_h(g, w, content, win, len(clusters))
+		text_box_draw_scrollbar_h(g, w, content, win, len(clusters), bar_h)
 	}
+}
+
+//* The height the scroll bar of a box of one line may take: never more than
+//* its line needs, so the text is not drawn through it.
+text_box_h_bar_height :: proc(content_h, line_h: f32) -> f32 {
+	h := content_h - line_h
+	if h < 3 do h = 3
+	if h > TEXT_BOX_SCROLLBAR_SIZE do h = TEXT_BOX_SCROLLBAR_SIZE
+	return h
 }
 
 text_box_draw_lines :: proc(
@@ -1796,23 +1816,24 @@ text_box_draw_scrollbar_h :: proc(
 	content: Rect,
 	win: Text_Box_Window,
 	total: int,
+	bar_h: f32,
 ) {
-	size: f32 = TEXT_BOX_SCROLLBAR_SIZE
 	bar := Rect {
 		x = content.x,
-		y = content.y + content.h - size,
+		y = content.y + content.h - bar_h,
 		w = content.w,
-		h = size,
+		h = bar_h,
 	}
 	track, thumb := text_box_scrollbar_colours(g, w)
 	draw_quad(g.target, bar, g.atlas.white_uv, track, g.atlas_texture)
 	if total <= 0 {return}
-	free := bar.w - size
+	thumb_w := min(TEXT_BOX_SCROLLBAR_SIZE, bar.w)
+	free := bar.w - thumb_w
 	if free <= 0 {return}
 	pos := f32(win.first) / f32(total) * free
 	draw_quad(
 		g.target,
-		Rect{x = bar.x + pos, y = bar.y, w = size, h = bar.h},
+		Rect{x = bar.x + pos, y = bar.y, w = thumb_w, h = bar.h},
 		g.atlas.white_uv,
 		thumb,
 		g.atlas_texture,

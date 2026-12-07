@@ -19,7 +19,7 @@ NODE_MAX_HEIGHT :: 1200
 NODE_TITLE_HEIGHT :: 24
 NODE_PORT_SIZE :: 10
 NODE_PORT_SPACING :: 18
-WIRE_WIDTH :: 2
+WIRE_WIDTH :: 3
 
 //* The room below the last row of a node.
 GRAPH_NODE_BODY_PADDING :: 4
@@ -275,7 +275,12 @@ Graph_Node_Height :: proc(graph: ^Node_Graph, node: ^Graph_Node) -> f32 {
 		if Graph_Port_Direction_Side(&port) == .Input {inputs += 1} else {outputs += 1}
 	}
 	rows += max(inputs, outputs)
-	return max(node.size.y, metrics.title_height + f32(rows) * metrics.port_spacing + GRAPH_NODE_BODY_PADDING)
+	height := metrics.title_height + f32(rows) * metrics.port_spacing + GRAPH_NODE_BODY_PADDING
+	if node_type := Graph_Node_Type_Of(graph, node);
+	   node_type != nil && node_type.preview != nil && node_type.preview_size.y > 0 {
+		height += node_type.preview_size.y
+	}
+	return max(node.size.y, height)
 }
 
 Graph_Node_Rect :: proc(graph: ^Node_Graph, node: ^Graph_Node) -> Core.Rect {
@@ -633,6 +638,7 @@ Graph_Defaults :: proc(graph: ^Node_Graph) {
 	graph.grid_size = NODE_GRAPH_GRID_SIZE
 	graph.grid_major = NODE_GRAPH_GRID_MAJOR
 	graph.snap = false
+	graph.nav_mode = .Marquee
 	graph.policy.allow_cycles = true
 	graph.style = Graph_Style_Defaults()
 	graph.metrics = Graph_Metrics_Defaults()
@@ -1644,7 +1650,7 @@ GRAPH_TYPE_FLOAT_COLOUR :: Core.Colour{0.30, 0.85, 0.45, 1}
 GRAPH_TYPE_VECTOR_COLOUR :: Core.Colour{0.95, 0.72, 0.25, 1}
 GRAPH_TYPE_STRING_COLOUR :: Core.Colour{0.88, 0.35, 0.85, 1}
 GRAPH_TYPE_OBJECT_COLOUR :: Core.Colour{0.35, 0.55, 0.95, 1}
-GRAPH_TYPE_WILDCARD_COLOUR :: Core.Colour{0.62, 0.66, 0.72, 1}
+GRAPH_TYPE_WILDCARD_COLOUR :: Core.Colour{0.45, 0.72, 1.00, 1}
 
 GRAPH_UNKNOWN_TYPE_COLOURS :: [8]Core.Colour{
 	Core.Colour{0.90, 0.55, 0.25, 1},
@@ -1781,15 +1787,15 @@ GRAPH_METRIC_DEFAULTS :: Graph_Style{
 	title_font_size = 12,
 	pin_font_size = 9,
 	config_font_size = 9,
-	wire_width = 2,
-	wire_glow_width = 5,
+	wire_width = 3,
+	wire_glow_width = 9,
 	arrow_size = 7,
 	badge_height = 14,
 	badge_padding = 4,
 	node_shadow = 6,
 	shadow_opacity = 0.35,
-	lod_full_zoom = 0.75,
-	lod_compact_zoom = 0.45,
+	lod_full_zoom = 0.45,
+	lod_compact_zoom = 0.2,
 	region_header_height = 18,
 	region_padding = 8,
 	region_title_font_size = 10,

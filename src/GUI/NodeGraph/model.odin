@@ -99,6 +99,10 @@ Graph_Node_Type_Desc :: struct {
 	config:       []Graph_Config_Entry,
 	policy:       Graph_Port_Policy,
 	configure:    proc(g: ^Core.GUI, graph: Core.Widget_ID, node: Graph_Node_ID),
+	//* A type with a preview callback reserves `preview_size.y` graph units at
+	//* the bottom of its body for the callback to draw into.
+	preview:      Graph_Node_Preview_Callback,
+	preview_size: Core.Vec2,
 	user_data:    rawptr,
 }
 
@@ -118,6 +122,8 @@ Graph_Node_Type :: struct {
 	config:       [dynamic]Graph_Config_Entry,
 	policy:       Graph_Port_Policy,
 	configure:    proc(g: ^Core.GUI, graph: Core.Widget_ID, node: Graph_Node_ID),
+	preview:      Graph_Node_Preview_Callback,
+	preview_size: Core.Vec2,
 	user_data:    rawptr,
 }
 
@@ -259,6 +265,15 @@ Graph_Interaction_Mode :: enum {
 	Reconnect_Wire,
 	Move_Region,
 	Resize_Region,
+	Zoom,
+}
+
+//* What a drag on empty canvas does. The default keeps the marquee, so a
+//* mousepad or a left drag pans or zooms only when the inspector asks for it.
+Graph_Nav_Mode :: enum {
+	Marquee,
+	Pan,
+	Zoom,
 }
 
 Graph_Type_Colour :: struct {
@@ -273,6 +288,9 @@ Graph_Type_Components :: struct {
 	type:           string,
 	component_type: string,
 	components:     [dynamic]string,
+	// colours is optional and parallel to components: a set alpha gives that
+	// channel pin its own wire colour (RGBA.R red, for example).
+	colours:        [dynamic]Core.Colour,
 }
 
 Graph_Node_Double_Click_Callback :: proc(
@@ -295,6 +313,17 @@ Graph_Wire_Connect_Failed_Callback :: proc(
 	from_port: Graph_Port_ID,
 	to_node: Graph_Node_ID,
 	to_port: Graph_Port_ID,
+)
+
+// Graph_Node_Preview_Callback draws a node's body preview, such as a texture
+// thumbnail, into `body` in window coordinates. A type reserves the room with
+// `preview_size`.
+Graph_Node_Preview_Callback :: proc(
+	g: ^Core.GUI,
+	graph: ^Node_Graph,
+	node: ^Graph_Node,
+	body: Core.Rect,
+	zoom: f32,
 )
 
 Graph_Callbacks :: struct {
@@ -331,9 +360,12 @@ Node_Graph :: struct {
 	grid_major:   f32,
 	snap:         bool,
 
+	nav_mode:        Graph_Nav_Mode,
 	mode:            Graph_Interaction_Mode,
 	pan_origin:      Core.Vec2,
 	pan_scroll:      Core.Vec2,
+	zoom_origin:     Core.Vec2,
+	zoom_start:      f32,
 	marquee_start:   Core.Vec2,
 	marquee_end:     Core.Vec2,
 	marquee_additive: bool,
@@ -394,6 +426,19 @@ Node_Graph :: struct {
 	tooltip_graph:  Core.Vec2,
 	tooltip_timer:  f32,
 	tooltip_buf:    [256]u8,
+
+	//* The inline editor of an unconnected input pin. The widget is a text box
+	//* kept over the canvas; the armed fields remember the pin a press started
+	//* on so the editor opens on release, after the canvas takes the focus.
+	value_edit:          Core.Widget_ID,
+	value_edit_node:     Graph_Node_ID,
+	value_edit_port:     Graph_Port_ID,
+	value_edit_commit:   bool,
+	value_edit_armed:    bool,
+	value_edit_arm_node: Graph_Node_ID,
+	value_edit_arm_port: Graph_Port_ID,
+	hover_value_node:    Graph_Node_ID,
+	hover_value_port:    Graph_Port_ID,
 }
 
 Node_Graph_Node_Of :: proc(graph: ^Node_Graph, id: Graph_Node_ID) -> ^Graph_Node {
@@ -514,6 +559,13 @@ Graph_Find_Type :: proc(graph: ^Node_Graph, name: string) -> int {
 	return index
 }
 
+Graph_Node_Type_Of :: proc(graph: ^Node_Graph, node: ^Graph_Node) -> ^Graph_Node_Type {
+	if graph == nil || node == nil {return nil}
+	index := Graph_Find_Type(graph, node.type_name)
+	if index < 0 {return nil}
+	return &graph.types[index]
+}
+
 Graph_Node_Type_Clear :: proc(node_type: ^Graph_Node_Type) {
 	if len(node_type.name) > 0 {delete(node_type.name)}
 	if len(node_type.short_title) > 0 {delete(node_type.short_title)}
@@ -555,6 +607,8 @@ Graph_Node_Type_Apply :: proc(node_type: ^Graph_Node_Type, desc: Graph_Node_Type
 	node_type.policy.input_prefix = strings.clone(desc.policy.input_prefix)
 	node_type.policy.output_prefix = strings.clone(desc.policy.output_prefix)
 	node_type.configure = desc.configure
+	node_type.preview = desc.preview
+	node_type.preview_size = desc.preview_size
 	node_type.user_data = desc.user_data
 }
 
@@ -697,6 +751,7 @@ Graph_Type_Components_Clear :: proc(entry: ^Graph_Type_Components) {
 		if len(name) > 0 {delete(name)}
 	}
 	delete(entry.components)
+	delete(entry.colours)
 	entry^ = Graph_Type_Components{}
 }
 
@@ -721,6 +776,19 @@ Graph_Register_Type_Components :: proc(graph: ^Node_Graph, type_name, component_
 	entry.type = strings.clone(type_name)
 	entry.component_type = strings.clone(component_type)
 	for name in components {append(&entry.components, strings.clone(name))}
+	return true
+}
+
+// Graph_Set_Component_Colours tints the channel pins of a registered vector
+// type. Pass one colour per component; alpha 0 leaves the component inheriting
+// its parent pin's colour. Pins created earlier keep their colour.
+Graph_Set_Component_Colours :: proc(graph: ^Node_Graph, type_name: string, colours: []Core.Colour) -> bool {
+	spec := Graph_Components_Of(graph, type_name)
+	if spec == nil {return false}
+	resize(&spec.colours, len(spec.components))
+	for i in 0 ..< len(spec.components) {
+		spec.colours[i] = colours[i] if i < len(colours) else Core.Colour{}
+	}
 	return true
 }
 
@@ -936,12 +1004,14 @@ graph_add_split_port :: proc(graph: ^Node_Graph, node: ^Graph_Node, desc: Graph_
 	spec := Graph_Components_Of(graph, desc.type)
 	if spec == nil do return parent
 	for name, i in spec.components {
+		colour := desc.colour
+		if i < len(spec.colours) && spec.colours[i].a > 0 {colour = spec.colours[i]}
 		child := Graph_Add_Port(node, Graph_Port_Desc{
 			name      = name,
 			direction = desc.direction,
 			port_kind = .Data,
 			type      = spec.component_type,
-			colour    = desc.colour,
+			colour    = colour,
 			capacity  = 1,
 			visible   = desc.visible,
 		})

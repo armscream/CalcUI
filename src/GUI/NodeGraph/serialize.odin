@@ -93,8 +93,10 @@ Graph_Save :: proc(graph: ^Node_Graph, include_view: bool) -> string {
 		graph_save_write_quoted(&builder, node_type.category)
 		strings.write_string(&builder, " description=")
 		graph_save_write_quoted(&builder, node_type.description)
-		strings.write_string(&builder, " colour=")
-		graph_save_write_colour(&builder, node_type.colour)
+		if node_type.colour.a > 0 {
+			strings.write_string(&builder, " colour=")
+			graph_save_write_colour(&builder, node_type.colour)
+		}
 		strings.write_string(&builder, " default_size=")
 		graph_save_write_vec2(&builder, node_type.default_size)
 		strings.write_string(&builder, " min_size=")
@@ -164,8 +166,10 @@ Graph_Save :: proc(graph: ^Node_Graph, include_view: bool) -> string {
 		graph_save_write_vec2(&builder, node.size)
 		strings.write_string(&builder, " collapsed=")
 		graph_save_write_bool(&builder, node.collapsed)
-		strings.write_string(&builder, " colour=")
-		graph_save_write_colour(&builder, node.colour)
+		if node.colour.a > 0 {
+			strings.write_string(&builder, " colour=")
+			graph_save_write_colour(&builder, node.colour)
+		}
 		strings.write_byte(&builder, '\n')
 		for port in node.ports {
 			if !port.alive {continue}
@@ -189,8 +193,10 @@ Graph_Save :: proc(graph: ^Node_Graph, include_view: bool) -> string {
 				strings.write_string(&builder, " component=")
 				graph_save_write_int(&builder, int(port.component))
 			}
-			strings.write_string(&builder, " colour=")
-			graph_save_write_colour(&builder, port.colour)
+			if port.colour.a > 0 {
+				strings.write_string(&builder, " colour=")
+				graph_save_write_colour(&builder, port.colour)
+			}
 			strings.write_string(&builder, " visible=")
 			graph_save_write_bool(&builder, port.visible)
 			strings.write_string(&builder, " tooltip=")
@@ -236,8 +242,10 @@ Graph_Save :: proc(graph: ^Node_Graph, include_view: bool) -> string {
 		graph_save_write_int(&builder, int(to_node))
 		strings.write_string(&builder, " to_port=")
 		graph_save_write_int(&builder, int(to_port))
-		strings.write_string(&builder, " colour=")
-		graph_save_write_colour(&builder, wire.colour)
+		if wire.colour.a > 0 {
+			strings.write_string(&builder, " colour=")
+			graph_save_write_colour(&builder, wire.colour)
+		}
 		strings.write_byte(&builder, '\n')
 	}
 	for region in graph.regions {
@@ -713,7 +721,7 @@ graph_parse_type :: proc(graph: ^Node_Graph, line: ^Graph_Line) -> bool {
 	node_type.name = strings.clone(name)
 	node_type.category = strings.clone(graph_line_string_or(line, "category", ""))
 	node_type.description = strings.clone(graph_line_string_or(line, "description", ""))
-	node_type.colour = graph_line_colour_or(line, "colour", Core.Colour{0.2, 0.25, 0.32, 1})
+	node_type.colour = graph_line_colour_or(line, "colour", Core.Colour{})
 	node_type.default_size = graph_line_vec2_or(line, "default_size", Core.Vec2{NODE_WIDTH, NODE_HEIGHT})
 	node_type.min_size = graph_line_vec2_or(line, "min_size", Core.Vec2{NODE_MIN_WIDTH, NODE_MIN_HEIGHT})
 	node_type.max_size = graph_line_vec2_or(line, "max_size", Core.Vec2{NODE_MAX_WIDTH, NODE_MAX_HEIGHT})
@@ -771,7 +779,8 @@ graph_parse_node :: proc(graph: ^Node_Graph, line: ^Graph_Line) -> (Graph_Node_I
 		node.min_size = node.size
 		node.max_size = node.size
 	}
-	if node.colour.a <= 0 {node.colour = Core.Colour{0.18, 0.20, 0.25, 1}}
+	// No colour on disk (or a type without one) keeps the node on the theme's
+	// node_bg instead of restoring a baked grey.
 	if index := Graph_Find_Type(graph, node.type_name); index >= 0 {
 		node_type := &graph.types[index]
 		if node.title == "" {node.title = strings.clone(node_type.name)}

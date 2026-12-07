@@ -461,7 +461,28 @@ software_triangle :: proc(
 				} else {
 					d := GUI.sdf_rounded_box(local, half, radii)
 
-					if kind > 4.5 {
+					if kind > 5.5 {
+						// Capsule: distance to the segment whose half vector is in
+						// shape.zw, with the half width in shape.y.
+						half_width := max(shape[1], 0.5)
+						ba := [2]f32{2 * shape[2], 2 * shape[3]}
+						denom := max(ba[0] * ba[0] + ba[1] * ba[1], 1e-6)
+						t := clamp(
+							((local[0] + shape[2]) * ba[0] + (local[1] + shape[3]) * ba[1]) /
+							denom,
+							0,
+							1,
+						)
+						nearest := [2]f32{-shape[2] + ba[0] * t, -shape[3] + ba[1] * t}
+						dx := local[0] - nearest[0]
+						dy := local[1] - nearest[1]
+						dist := math.sqrt(dx * dx + dy * dy) - half_width
+						cover := GUI.sdf_coverage(dist, 1)
+						src_r = red
+						src_g = green
+						src_b = blue
+						src_a = alpha * texel[3] * cover
+					} else if kind > 4.5 {
 						back := software_glass(
 							state,
 							x,

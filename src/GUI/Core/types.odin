@@ -164,6 +164,7 @@ Widget_Type :: enum {
 	Gizmo,
 	Gizmo3D,
 	AssetGrid,
+	SplitButton,
 }
 
 Mouse_Filter :: enum {
@@ -595,6 +596,7 @@ Widget_Data :: union {
 	Gizmo_Data,
 	Gizmo3D_Data,
 	Asset_Grid_Data,
+	Split_Button_Data,
 	Custom_Data,
 }
 

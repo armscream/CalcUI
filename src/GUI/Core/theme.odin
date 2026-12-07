@@ -717,7 +717,12 @@ Theme_Add_Variation :: proc(t: ^Theme, name: string, widget_type: Widget_Type, s
 	old := v.style
 	v.of = widget_type
 	s := style
-	apply_style(&v.style, &s)
+	applied := apply_style(&v.style, &s)
+	// Keep the fields the caller asked for in the variation's own mask. Without
+	// this a field the variation zeroes on purpose (a shadow, a backdrop blur)
+	// is dropped on the next merge, because style_fields_of() only infers
+	// non-zero fields, so the base style's value would come back.
+	v.style.set += applied
 	t.variations[name] = v
 	flags := Dirty_Flags{.Visual}
 	if style_size_of(old) != style_size_of(v.style) {flags += Dirty_Flags{.Measure}}

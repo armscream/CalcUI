@@ -15,6 +15,10 @@ Shape_Kind :: enum u32 {
 	//* and tints the result. Its command is never batched with another,
 	//* because the renderer has to take a snapshot at its boundary.
 	Glass    = 5,
+	//* A capsule: a thick segment with round caps. Shape.z/w hold the half
+	//* vector from the centre to one end, Shape.y the half width, so the
+	//* shader tests the distance to the segment.
+	Line     = 6,
 }
 
 Draw_Vertex :: struct {
@@ -734,6 +738,43 @@ draw_thick_line :: proc(dl: ^Draw_List, a, b: [2]f32, width: f32, c: Colour, tex
 		{a[0] - nx, a[1] - ny},
 	}
 	draw_polygon(dl, points, c, tex)
+}
+
+// draw_line draws a capsule with an SDF edge: crisp, anti-aliased and without
+// the square caps the polygon version leaves at every joint. The quad is the
+// axis-aligned box around the segment plus the AA margin; the shader tests the
+// distance to the segment from the interpolated local position.
+draw_line :: proc(dl: ^Draw_List, a, b: [2]f32, width: f32, c: Colour, tex: Texture_ID) {
+	dx := b[0] - a[0]
+	dy := b[1] - a[1]
+	if dx == 0 && dy == 0 {return}
+	half_width := max(width, 1) * 0.5
+	pad := half_width + 2
+	x0 := min(a[0], b[0]) - pad
+	y0 := min(a[1], b[1]) - pad
+	x1 := max(a[0], b[0]) + pad
+	y1 := max(a[1], b[1]) + pad
+
+	quad := rect_scale(Rect{x = x0, y = y0, w = x1 - x0, h = y1 - y0}, dl.scale)
+	cr := rect_intersect(quad, dl.current_clip)
+	if cr.w <= 0 || cr.h <= 0 do return
+	half := [2]f32{dx * 0.5 * dl.scale, dy * 0.5 * dl.scale}
+	uv := [4]f32{dl.white_uv[0], dl.white_uv[1], dl.white_uv[0], dl.white_uv[1]}
+	draw_quad_vertices(
+		dl,
+		cr,
+		quad,
+		uv,
+		c,
+		tex,
+		.Line,
+		half_width * dl.scale,
+		half,
+		0,
+		{},
+		{},
+		false,
+	)
 }
 
 clip_edges :: proc(r: Rect) -> [4][4]f32 {

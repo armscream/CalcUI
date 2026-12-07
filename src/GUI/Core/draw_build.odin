@@ -229,12 +229,20 @@ draw_header :: proc(g: ^GUI, w: ^Widget, style: Style) {
 	draw_text(g, style.text, w.name, title, resolved_text_colour(g, w.id, w))
 }
 
+@(private)
+tab_theme_colour :: proc(g: ^GUI, w: ^Widget, name: string, fallback: Colour) -> Colour {
+	c := theme_color(g, w, name)
+	if c.a <= 0 do return fallback
+	return c
+}
+
 draw_tab_bar :: proc(g: ^GUI, w: ^Widget) {
 	bar := tab_bar_rect(w)
 	style := resolved_style(g, w)
 	radii := style.box.corner_radius
 	draw_push_clip(g.target, bar)
-	draw_rect_radii(g, w.rect, RGBA(0.08, 0.09, 0.11, 1), {radii[0], radii[1], 0, 0})
+	bar_bg := tab_theme_colour(g, w, "tab_bar", RGBA(0.08, 0.09, 0.11, 1))
+	draw_rect_radii(g, w.rect, bar_bg, {radii[0], radii[1], 0, 0})
 	draw_pop_clip(g.target)
 
 	rects: [MAX_TABS]Rect
@@ -247,11 +255,11 @@ draw_tab_bar :: proc(g: ^GUI, w: ^Widget) {
 		if c == nil {break}
 		r := rect_intersect(rects[i], bar)
 		if r.w > 0 {
-			bg := RGBA(0.13, 0.14, 0.17, 1)
-			fg := RGBA(0.58, 0.61, 0.68, 1)
+			bg := tab_theme_colour(g, w, "tab_idle", RGBA(0.13, 0.14, 0.17, 1))
+			fg := tab_theme_colour(g, w, "tab_text_idle", RGBA(0.58, 0.61, 0.68, 1))
 			if i == active {
-				bg = RGBA(0.19, 0.20, 0.24, 1)
-				fg = RGBA(0.93, 0.95, 0.98, 1)
+				bg = tab_theme_colour(g, w, "tab_active", RGBA(0.19, 0.20, 0.24, 1))
+				fg = tab_theme_colour(g, w, "tab_text_active", RGBA(0.93, 0.95, 0.98, 1))
 			}
 			draw_quad(g.target, r, g.atlas.white_uv, bg, g.atlas_texture)
 			label := Rect {
@@ -269,7 +277,7 @@ draw_tab_bar :: proc(g: ^GUI, w: ^Widget) {
 		g.target,
 		Rect{x = bar.x, y = bar.y + bar.h - 1, w = bar.w, h = 1},
 		g.atlas.white_uv,
-		RGBA(0.20, 0.22, 0.27, 1),
+		tab_theme_colour(g, w, "tab_border", RGBA(0.20, 0.22, 0.27, 1)),
 		g.atlas_texture,
 	)
 }
@@ -1098,7 +1106,8 @@ draw_tab_container_bar :: proc(g: ^GUI, w: ^Widget) {
 	style := resolved_style(g, w)
 	radii := style.box.corner_radius
 	draw_push_clip(g.target, bar)
-	draw_rect_radii(g, w.rect, RGBA(0.08, 0.09, 0.11, 1), {radii[0], radii[1], 0, 0})
+	bar_bg := tab_theme_colour(g, w, "tab_bar", RGBA(0.08, 0.09, 0.11, 1))
+	draw_rect_radii(g, w.rect, bar_bg, {radii[0], radii[1], 0, 0})
 	draw_pop_clip(g.target)
 
 	rects: [MAX_TABS]Rect
@@ -1112,11 +1121,11 @@ draw_tab_container_bar :: proc(g: ^GUI, w: ^Widget) {
 
 		r := rect_intersect(rects[i], bar)
 		if r.w > 0 {
-			bg := RGBA(0.13, 0.14, 0.17, 1)
-			fg := RGBA(0.58, 0.61, 0.68, 1)
+			bg := tab_theme_colour(g, w, "tab_idle", RGBA(0.13, 0.14, 0.17, 1))
+			fg := tab_theme_colour(g, w, "tab_text_idle", RGBA(0.58, 0.61, 0.68, 1))
 			if i == active {
-				bg = RGBA(0.19, 0.20, 0.24, 1)
-				fg = RGBA(0.93, 0.95, 0.98, 1)
+				bg = tab_theme_colour(g, w, "tab_active", RGBA(0.19, 0.20, 0.24, 1))
+				fg = tab_theme_colour(g, w, "tab_text_active", RGBA(0.93, 0.95, 0.98, 1))
 			}
 			draw_quad(g.target, r, g.atlas.white_uv, bg, g.atlas_texture)
 			label_w := r.w - TAB_PADDING * 2
@@ -1143,7 +1152,7 @@ draw_tab_container_bar :: proc(g: ^GUI, w: ^Widget) {
 		g.target,
 		Rect{x = bar.x, y = bar.y + bar.h - 1, w = bar.w, h = 1},
 		g.atlas.white_uv,
-		RGBA(0.20, 0.22, 0.27, 1),
+		tab_theme_colour(g, w, "tab_border", RGBA(0.20, 0.22, 0.27, 1)),
 		g.atlas_texture,
 	)
 }

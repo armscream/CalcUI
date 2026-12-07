@@ -11,7 +11,12 @@ Make_Combo_Box :: proc(g: ^GUI, parent: Widget_ID, opts: Combo_Box_Opts) -> Widg
 	id := New_Widget(g, .ComboBox, parent, base_widget_opts(opts.Base_Opts))
 	w := Widget_Get(g, id)
 
-	popup := Make_Popup_Menu(g, g.root, Popup_Menu_Opts{items = opts.items})
+	// The list is a themed popup, so a preset's Palette reaches it instead of
+	// the toolkit's fixed dark kind style.
+	popup := Make_Popup_Menu(g, g.root, Popup_Menu_Opts {
+		Base_Opts = Base_Opts{use_theme = true},
+		items     = opts.items,
+	})
 	pw := Widget_Get(g, popup)
 	if pw != nil {
 		Widget_Set_Z_Index(g, popup, POPUP_Z_INDEX)

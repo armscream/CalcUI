@@ -819,26 +819,23 @@ gizmo3d_drag :: proc(
 	pos: Vec2,
 ) {
 	_ = w
-	content := content_rect(g, w)
-	layout := gizmo3d_layout(d, content)
-	if !layout.valid {return}
-
 	next := d.transform
 	delta := Vec2{pos.x - d.drag_start.x, pos.y - d.drag_start.y}
 
 	#partial switch d.active {
 	case .Move_X, .Move_Y, .Move_Z:
 		axis_index := gizmo3d_axis_of(d.active)
-		if axis_index >= 0 && layout.ppi[axis_index] > 0.05 {
-			axis := layout.axes[axis_index]
-			dir := layout.dir[axis_index]
-			units := (delta.x * dir.x + delta.y * dir.y) / layout.ppi[axis_index]
+		if axis_index >= 0 && d.drag_ppi[axis_index] > 0.05 {
+			axis := d.drag_axes[axis_index]
+			dir := d.drag_dir[axis_index]
+			units := (delta.x * dir.x + delta.y * dir.y) / d.drag_ppi[axis_index]
 			if d.snap_translate > 0 && .Ctrl in g.mods {
 				units = gizmo3d_snap(units, d.snap_translate)
 			}
 			// Drag from the transform captured at pointer-down so the total
 			// pointer delta maps to the total move (not the per-frame delta
-			// stacked on the previous result).
+			// stacked on the previous result), and from the basis captured
+			// with it so the mapping stays linear as the object moves.
 			next.position = gizmo3d_add(d.drag_transform.position, gizmo3d_scale_vec(axis, units))
 		}
 
@@ -849,23 +846,21 @@ gizmo3d_drag :: proc(
 		case .Move_Plane_XZ: pair = {0, 2}
 		case .Move_Plane_YZ: pair = {1, 2}
 		}
-		a := layout.axes[pair[0]]
-		b := layout.axes[pair[1]]
-		// Solve in the projected basis: one world unit along each axis is
-		// `layout.ppi` pixels in that axis's screen direction.
-		dir_a := layout.dir[pair[0]]
-		dir_b := layout.dir[pair[1]]
-		sa := vec2_scale(dir_a, layout.ppi[pair[0]])
-		sb := vec2_scale(dir_b, layout.ppi[pair[1]])
-		if u, v, ok := gizmo3d_solve_screen(sa, sb, delta); ok {
-			if d.snap_translate > 0 && .Ctrl in g.mods {
-				u = gizmo3d_snap(u, d.snap_translate)
-				v = gizmo3d_snap(v, d.snap_translate)
+		a := d.drag_axes[pair[0]]
+		b := d.drag_axes[pair[1]]
+		if d.drag_ppi[pair[0]] > 0.05 && d.drag_ppi[pair[1]] > 0.05 {
+			sa := vec2_scale(d.drag_dir[pair[0]], d.drag_ppi[pair[0]])
+			sb := vec2_scale(d.drag_dir[pair[1]], d.drag_ppi[pair[1]])
+			if u, v, ok := gizmo3d_solve_screen(sa, sb, delta); ok {
+				if d.snap_translate > 0 && .Ctrl in g.mods {
+					u = gizmo3d_snap(u, d.snap_translate)
+					v = gizmo3d_snap(v, d.snap_translate)
+				}
+				next.position = gizmo3d_add(
+					d.drag_transform.position,
+					gizmo3d_add(gizmo3d_scale_vec(a, u), gizmo3d_scale_vec(b, v)),
+				)
 			}
-			next.position = gizmo3d_add(
-				d.drag_transform.position,
-				gizmo3d_add(gizmo3d_scale_vec(a, u), gizmo3d_scale_vec(b, v)),
-			)
 		}
 
 	case .Move_Screen:
@@ -874,9 +869,9 @@ gizmo3d_drag :: proc(
 		best := f32(0)
 		for i in 0 ..< 3 {
 			for j in i + 1 ..< 3 {
-				if !layout.shown[i] || !layout.shown[j] do continue
-				a := vec2_scale(layout.dir[i], layout.ppi[i])
-				b := vec2_scale(layout.dir[j], layout.ppi[j])
+				if d.drag_ppi[i] <= 0.05 || d.drag_ppi[j] <= 0.05 do continue
+				a := vec2_scale(d.drag_dir[i], d.drag_ppi[i])
+				b := vec2_scale(d.drag_dir[j], d.drag_ppi[j])
 				det := abs(a.x * b.y - a.y * b.x)
 				if det > best {
 					best = det
@@ -885,14 +880,14 @@ gizmo3d_drag :: proc(
 				}
 			}
 		}
-		a := vec2_scale(layout.dir[best_a], layout.ppi[best_a])
-		b := vec2_scale(layout.dir[best_b], layout.ppi[best_b])
+		a := vec2_scale(d.drag_dir[best_a], d.drag_ppi[best_a])
+		b := vec2_scale(d.drag_dir[best_b], d.drag_ppi[best_b])
 		if u, v, ok := gizmo3d_solve_screen(a, b, delta); ok {
 			next.position = gizmo3d_add(
 				d.drag_transform.position,
 				gizmo3d_add(
-					gizmo3d_scale_vec(layout.axes[best_a], u),
-					gizmo3d_scale_vec(layout.axes[best_b], v),
+					gizmo3d_scale_vec(d.drag_axes[best_a], u),
+					gizmo3d_scale_vec(d.drag_axes[best_b], v),
 				),
 			)
 		}
@@ -900,16 +895,16 @@ gizmo3d_drag :: proc(
 	case .Rotate_X, .Rotate_Y, .Rotate_Z:
 		axis_index := gizmo3d_axis_of(d.active)
 		if axis_index < 0 {return}
-		axis := layout.axes[axis_index]
+		axis := d.drag_axes[axis_index]
 		start := Vec2{
-			x = d.drag_start.x - layout.pivot.x,
-			y = d.drag_start.y - layout.pivot.y,
+			x = d.drag_start.x - d.drag_pivot.x,
+			y = d.drag_start.y - d.drag_pivot.y,
 		}
-		now := Vec2{x = pos.x - layout.pivot.x, y = pos.y - layout.pivot.y}
+		now := Vec2{x = pos.x - d.drag_pivot.x, y = pos.y - d.drag_pivot.y}
 		if vec2_length(start) <= 1e-3 || vec2_length(now) <= 1e-3 {return}
 
 		angle := gizmo3d_wrap_angle(math.atan2(now.y, now.x) - math.atan2(start.y, start.x))
-		to_camera := gizmo3d_sub(d.camera_position, d.transform.position)
+		to_camera := gizmo3d_sub(d.camera_position, d.drag_transform.position)
 		if gizmo3d_dot(axis, to_camera) < 0 do angle = -angle
 		if d.snap_rotate > 0 && .Ctrl in g.mods {
 			angle = gizmo3d_snap(angle, d.snap_rotate)
@@ -923,30 +918,30 @@ gizmo3d_drag :: proc(
 
 	case .Rotate_Screen:
 		start := Vec2{
-			x = d.drag_start.x - layout.pivot.x,
-			y = d.drag_start.y - layout.pivot.y,
+			x = d.drag_start.x - d.drag_pivot.x,
+			y = d.drag_start.y - d.drag_pivot.y,
 		}
-		now := Vec2{x = pos.x - layout.pivot.x, y = pos.y - layout.pivot.y}
+		now := Vec2{x = pos.x - d.drag_pivot.x, y = pos.y - d.drag_pivot.y}
 		if vec2_length(start) <= 1e-3 || vec2_length(now) <= 1e-3 {return}
 		angle := gizmo3d_wrap_angle(math.atan2(now.y, now.x) - math.atan2(start.y, start.x))
 		if d.snap_rotate > 0 && .Ctrl in g.mods {
 			angle = gizmo3d_snap(angle, d.snap_rotate)
 		}
-		forward := gizmo3d_sub(d.transform.position, d.camera_position)
+		forward := gizmo3d_sub(d.drag_transform.position, d.camera_position)
 		rotation := gizmo3d_quat_axis_angle(forward, angle)
 		next.rotation = gizmo3d_quat_mul(rotation, d.drag_transform.rotation)
 
 	case .Scale_X, .Scale_Y, .Scale_Z:
 		axis_index := gizmo3d_axis_of(d.active)
-		if axis_index < 0 || layout.ppi[axis_index] <= 0.05 {return}
-		dir := layout.dir[axis_index]
+		if axis_index < 0 || d.drag_ppi[axis_index] <= 0.05 {return}
+		dir := d.drag_dir[axis_index]
 		start := Vec2{
-			x = d.drag_start.x - layout.pivot.x,
-			y = d.drag_start.y - layout.pivot.y,
+			x = d.drag_start.x - d.drag_pivot.x,
+			y = d.drag_start.y - d.drag_pivot.y,
 		}
-		now := Vec2{x = pos.x - layout.pivot.x, y = pos.y - layout.pivot.y}
-		start_units := (start.x * dir.x + start.y * dir.y) / layout.ppi[axis_index]
-		now_units := (now.x * dir.x + now.y * dir.y) / layout.ppi[axis_index]
+		now := Vec2{x = pos.x - d.drag_pivot.x, y = pos.y - d.drag_pivot.y}
+		start_units := (start.x * dir.x + start.y * dir.y) / d.drag_ppi[axis_index]
+		now_units := (now.x * dir.x + now.y * dir.y) / d.drag_ppi[axis_index]
 		if abs(start_units) <= 1e-4 {return}
 		factor := now_units / start_units
 		if d.snap_scale > 0 && .Ctrl in g.mods {
@@ -960,10 +955,10 @@ gizmo3d_drag :: proc(
 
 	case .Scale_Uniform:
 		start := vec2_length(Vec2{
-			x = d.drag_start.x - layout.pivot.x,
-			y = d.drag_start.y - layout.pivot.y,
+			x = d.drag_start.x - d.drag_pivot.x,
+			y = d.drag_start.y - d.drag_pivot.y,
 		})
-		now := vec2_length(Vec2{x = pos.x - layout.pivot.x, y = pos.y - layout.pivot.y})
+		now := vec2_length(Vec2{x = pos.x - d.drag_pivot.x, y = pos.y - d.drag_pivot.y})
 		if start <= 1e-4 {return}
 		factor := now / start
 		if d.snap_scale > 0 && .Ctrl in g.mods {
@@ -1009,6 +1004,15 @@ pointer_gizmo3d :: proc(g: ^GUI, id: Widget_ID, w: ^Widget, e: Pointer_Event) {
 		d.hover = handle
 		d.drag_start = e.pos
 		d.drag_transform = d.transform
+		// Freeze the screen-space basis: ppi (pixels per world unit), axis
+		// directions and the pivot. Using the live transform mid-drag feeds
+		// the object's own motion back into the mapping and feels uneven.
+		if layout := gizmo3d_layout(d, content); layout.valid {
+			d.drag_pivot = layout.pivot
+			d.drag_axes = layout.axes
+			d.drag_ppi = layout.ppi
+			d.drag_dir = layout.dir
+		}
 		Widget_Capture_Pointer(g, id)
 		Focus_Set(g, id)
 		invalidate(g, id, Dirty_Flags{.Visual})

@@ -407,6 +407,8 @@ Slider_Opts :: Core.Slider_Opts
 Spin_Box_Data :: Core.Spin_Box_Data
 Spin_Box_Opts :: Core.Spin_Box_Opts
 Split_Data :: Core.Split_Data
+Split_Button_Data :: Core.Split_Button_Data
+Split_Button_Opts :: Core.Split_Button_Opts
 Split_Direction :: Core.Split_Direction
 Split_Opts :: Core.Split_Opts
 State_Styles :: Core.State_Styles

@@ -47,14 +47,14 @@ Theme_Palette :: struct {
 //* The colours of the dark theme.
 default_theme_palette_dark :: proc() -> Theme_Palette {
 	return Theme_Palette{
-		window      = RGBA(0.07, 0.08, 0.10, 1),
-		surface     = RGBA(0.11, 0.12, 0.15, 1),
-		field       = RGBA(0.15, 0.16, 0.20, 1),
-		button      = RGBA(0.19, 0.21, 0.26, 1),
-		hover       = RGBA(0.25, 0.27, 0.33, 1),
-		pressed     = RGBA(0.13, 0.14, 0.18, 1),
-		disabled    = RGBA(0.12, 0.13, 0.16, 1),
-		border      = RGBA(0.24, 0.26, 0.31, 1),
+		window      = RGBA(0.025, 0.030, 0.045, 1),
+		surface     = RGBA(0.050, 0.058, 0.078, 1),
+		field       = RGBA(0.080, 0.090, 0.115, 1),
+		button      = RGBA(0.110, 0.125, 0.160, 1),
+		hover       = RGBA(0.170, 0.195, 0.250, 1),
+		pressed     = RGBA(0.065, 0.075, 0.095, 1),
+		disabled    = RGBA(0.060, 0.068, 0.088, 1),
+		border      = RGBA(0.170, 0.195, 0.250, 1),
 		text        = RGBA(0.88, 0.90, 0.94, 1),
 		text_dim    = RGBA(0.58, 0.61, 0.68, 1),
 		accent      = RGBA(0.29, 0.58, 0.96, 1),
@@ -509,32 +509,32 @@ default_theme_make :: proc(dark: bool) -> ^Theme {
 		box  = default_theme_padded(p.surface, p.border, 1, 4, 4, 4),
 		text = Text_Style{colour = p.text},
 	})
-	theme_set_color(theme, .NodeGraph, "grid_minor", RGBA(0.16, 0.18, 0.22, 1))
-	theme_set_color(theme, .NodeGraph, "grid_major", RGBA(0.22, 0.25, 0.31, 1))
-	theme_set_color(theme, .NodeGraph, "node_bg", RGBA(0.18, 0.20, 0.25, 1))
-	theme_set_color(theme, .NodeGraph, "header", RGBA(0.22, 0.25, 0.31, 1))
-	theme_set_color(theme, .NodeGraph, "collapsed", RGBA(0.27, 0.31, 0.39, 1))
-	theme_set_color(theme, .NodeGraph, "selected", RGBA(0.35, 0.74, 1.00, 1))
-	theme_set_color(theme, .NodeGraph, "hovered", RGBA(0.55, 0.62, 0.72, 1))
-	theme_set_color(theme, .NodeGraph, "input", RGBA(0.45, 0.72, 0.95, 1))
-	theme_set_color(theme, .NodeGraph, "output", RGBA(0.98, 0.72, 0.35, 1))
-	theme_set_color(theme, .NodeGraph, "wired", RGBA(0.45, 0.85, 0.55, 1))
-	theme_set_color(theme, .NodeGraph, "compatible", RGBA(0.40, 0.90, 0.55, 1))
-	theme_set_color(theme, .NodeGraph, "incompatible", RGBA(0.95, 0.35, 0.35, 1))
-	theme_set_color(theme, .NodeGraph, "wire", RGBA(0.62, 0.66, 0.74, 1))
-	theme_set_color(theme, .NodeGraph, "wire_hover", RGBA(0.78, 0.82, 0.90, 1))
-	theme_set_color(theme, .NodeGraph, "wire_selected", RGBA(0.35, 0.74, 1.00, 1))
-	theme_set_color(theme, .NodeGraph, "marquee", RGBA(0.35, 0.74, 1.00, 0.16))
-	theme_set_color(theme, .NodeGraph, "resize", RGBA(0.62, 0.66, 0.74, 1))
+	theme_set_color(theme, .NodeGraph, "grid_minor", RGBA(0.10, 0.17, 0.36, 1))
+	theme_set_color(theme, .NodeGraph, "grid_major", RGBA(0.18, 0.31, 0.64, 1))
+	theme_set_color(theme, .NodeGraph, "node_bg", RGBA(0.09, 0.15, 0.36, 1))
+	theme_set_color(theme, .NodeGraph, "header", RGBA(0.14, 0.27, 0.62, 1))
+	theme_set_color(theme, .NodeGraph, "collapsed", RGBA(0.18, 0.34, 0.72, 1))
+	theme_set_color(theme, .NodeGraph, "selected", RGBA(0.36, 0.85, 1.00, 1))
+	theme_set_color(theme, .NodeGraph, "hovered", RGBA(0.62, 0.85, 1.00, 1))
+	theme_set_color(theme, .NodeGraph, "input", RGBA(0.30, 0.72, 1.00, 1))
+	theme_set_color(theme, .NodeGraph, "output", RGBA(1.00, 0.68, 0.22, 1))
+	theme_set_color(theme, .NodeGraph, "wired", RGBA(0.30, 0.92, 0.55, 1))
+	theme_set_color(theme, .NodeGraph, "compatible", RGBA(0.30, 0.98, 0.55, 1))
+	theme_set_color(theme, .NodeGraph, "incompatible", RGBA(1.00, 0.28, 0.30, 1))
+	theme_set_color(theme, .NodeGraph, "wire", RGBA(0.30, 0.70, 1.00, 1))
+	theme_set_color(theme, .NodeGraph, "wire_hover", RGBA(0.62, 0.86, 1.00, 1))
+	theme_set_color(theme, .NodeGraph, "wire_selected", RGBA(0.36, 0.85, 1.00, 1))
+	theme_set_color(theme, .NodeGraph, "marquee", RGBA(0.30, 0.78, 1.00, 0.18))
+	theme_set_color(theme, .NodeGraph, "resize", RGBA(0.55, 0.72, 0.98, 1))
 	theme_set_color(theme, .NodeGraph, "text", p.text)
-	theme_set_color(theme, .NodeGraph, "node_border", RGBA(0.33, 0.37, 0.45, 1))
-	theme_set_color(theme, .NodeGraph, "node_shadow", RGBA(0, 0, 0, 0.35))
-	theme_set_color(theme, .NodeGraph, "header_accent", RGBA(0.35, 0.74, 1.00, 1))
-	theme_set_color(theme, .NodeGraph, "pin_ring", RGBA(0.10, 0.11, 0.14, 1))
-	theme_set_color(theme, .NodeGraph, "wire_glow", RGBA(0.62, 0.66, 0.74, 1))
-	theme_set_color(theme, .NodeGraph, "region_fill", RGBA(0.32, 0.42, 0.62, 0.16))
-	theme_set_color(theme, .NodeGraph, "region_border", RGBA(0.32, 0.42, 0.62, 0.85))
-	theme_set_color(theme, .NodeGraph, "region_header", RGBA(0.32, 0.42, 0.62, 0.32))
+	theme_set_color(theme, .NodeGraph, "node_border", RGBA(0.32, 0.60, 1.00, 1))
+	theme_set_color(theme, .NodeGraph, "node_shadow", RGBA(0, 0, 0, 0.45))
+	theme_set_color(theme, .NodeGraph, "header_accent", RGBA(0.45, 0.86, 1.00, 1))
+	theme_set_color(theme, .NodeGraph, "pin_ring", RGBA(0.055, 0.070, 0.110, 1))
+	theme_set_color(theme, .NodeGraph, "wire_glow", RGBA(0.30, 0.70, 1.00, 1))
+	theme_set_color(theme, .NodeGraph, "region_fill", RGBA(0.24, 0.42, 0.82, 0.18))
+	theme_set_color(theme, .NodeGraph, "region_border", RGBA(0.28, 0.52, 0.95, 0.90))
+	theme_set_color(theme, .NodeGraph, "region_header", RGBA(0.24, 0.42, 0.82, 0.34))
 	theme_set_color(theme, .NodeGraph, "region_text", RGBA(0.86, 0.90, 0.96, 1))
 	theme_set_constant(theme, .NodeGraph, "title_height", 20)
 	theme_set_constant(theme, .NodeGraph, "port_spacing", 16)
@@ -544,15 +544,15 @@ default_theme_make :: proc(dark: bool) -> ^Theme {
 	theme_set_constant(theme, .NodeGraph, "title_font_size", 12)
 	theme_set_constant(theme, .NodeGraph, "pin_font_size", 9)
 	theme_set_constant(theme, .NodeGraph, "config_font_size", 9)
-	theme_set_constant(theme, .NodeGraph, "wire_width", 2)
-	theme_set_constant(theme, .NodeGraph, "wire_glow", 5)
+	theme_set_constant(theme, .NodeGraph, "wire_width", 3)
+	theme_set_constant(theme, .NodeGraph, "wire_glow", 9)
 	theme_set_constant(theme, .NodeGraph, "arrow_size", 7)
 	theme_set_constant(theme, .NodeGraph, "badge_height", 14)
 	theme_set_constant(theme, .NodeGraph, "badge_padding", 4)
 	theme_set_constant(theme, .NodeGraph, "shadow_size", 6)
 	theme_set_constant(theme, .NodeGraph, "shadow_opacity", 0.35)
-	theme_set_constant(theme, .NodeGraph, "lod_full_zoom", 0.75)
-	theme_set_constant(theme, .NodeGraph, "lod_compact_zoom", 0.45)
+	theme_set_constant(theme, .NodeGraph, "lod_full_zoom", 0.45)
+	theme_set_constant(theme, .NodeGraph, "lod_compact_zoom", 0.2)
 	theme_set_constant(theme, .NodeGraph, "region_header_height", 18)
 	theme_set_constant(theme, .NodeGraph, "region_padding", 8)
 	theme_set_constant(theme, .NodeGraph, "region_title_font_size", 10)
