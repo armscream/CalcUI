@@ -53,6 +53,9 @@ Graph_Config_Entry :: struct {
 	key:       string,
 	value:     Graph_Value,
 	read_only: bool,
+	// hidden_in_body keeps the entry out of the node body (it stays in the
+	// Inspector), so a long value cannot widen the node.
+	hidden_in_body: bool,
 }
 
 Graph_Port_Kind :: enum {

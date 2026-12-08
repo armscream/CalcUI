@@ -124,10 +124,27 @@ Graph_Config_Relevant :: proc(graph: ^Node_Graph, node: ^Graph_Node, entry: Grap
 	return true
 }
 
+// Graph_Config_In_Body reports whether a config entry draws on the node body.
+// `hidden_in_body` lives on the registered type, so a saved graph never needs to
+// carry it; the Inspector still shows the entry.
+Graph_Config_In_Body :: proc(
+	graph: ^Node_Graph,
+	node: ^Graph_Node,
+	entry: Graph_Config_Entry,
+) -> bool {
+	if !Graph_Config_Relevant(graph, node, entry) do return false
+	if node_type := Graph_Node_Type_Of(graph, node); node_type != nil {
+		for &type_entry in node_type.config {
+			if type_entry.key == entry.key do return !type_entry.hidden_in_body
+		}
+	}
+	return true
+}
+
 Graph_Node_Config_Rows :: proc(graph: ^Node_Graph, node: ^Graph_Node) -> int {
 	count := 0
 	for &entry in node.config {
-		if Graph_Config_Relevant(graph, node, entry) {count += 1}
+		if Graph_Config_In_Body(graph, node, entry) {count += 1}
 	}
 	return count
 }
@@ -169,7 +186,7 @@ Graph_Node_Rows :: proc(graph: ^Node_Graph, node: ^Graph_Node) -> Graph_Node_Lay
 	for i in 0 ..< len(node.config) {
 		if layout.count >= len(layout.rows) {break}
 		entry := node.config[i]
-		if !Graph_Config_Relevant(graph, node, entry) {continue}
+		if !Graph_Config_In_Body(graph, node, entry) {continue}
 		layout.rows[layout.count] = Graph_Node_Row{
 			kind = .Config,
 			config_index = i,
@@ -254,10 +271,15 @@ Graph_Node_Width :: proc(graph: ^Node_Graph, node: ^Graph_Node) -> f32 {
 	}
 
 	for &entry in node.config {
-		if !Graph_Config_Relevant(graph, node, entry) {continue}
+		if !Graph_Config_In_Body(graph, node, entry) {continue}
 		key_width := f32(len(entry.key)) * metrics.config_font_size * GRAPH_CHAR_WIDTH
 		value_width := f32(graph_value_chars(entry.value)) * metrics.config_font_size * GRAPH_CHAR_WIDTH
 		wide = max(wide, key_width + value_width + GRAPH_NODE_ROW_INSET * 2 + GRAPH_NODE_ROW_GAP)
+	}
+
+	if node_type := Graph_Node_Type_Of(graph, node);
+	   node_type != nil && node_type.preview != nil && node_type.preview_size.x > 0 {
+		wide = max(wide, node_type.preview_size.x + GRAPH_NODE_ROW_INSET * 2)
 	}
 
 	return clamp(max(wide, node.size.x), GRAPH_NODE_MIN_CONTENT_WIDTH, node.max_size.x)
