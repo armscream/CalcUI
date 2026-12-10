@@ -197,6 +197,7 @@ Color_Rect_Data :: Core.Color_Rect_Data
 Color_Rect_Opts :: Core.Color_Rect_Opts
 color_rect_set_colour :: Widgets.color_rect_set_colour
 combo_box_add_item :: Widgets.combo_box_add_item
+combo_box_set_items :: Widgets.combo_box_set_items
 combo_box_is_open :: Widgets.combo_box_is_open
 combo_box_open :: Widgets.combo_box_open
 combo_box_popup :: Widgets.combo_box_popup
@@ -512,6 +513,7 @@ asset_grid_data :: Widgets.asset_grid_data
 asset_grid_scroll_to :: Widgets.asset_grid_scroll_to
 asset_grid_selected :: Widgets.asset_grid_selected
 asset_grid_set_selected :: Widgets.asset_grid_set_selected
+asset_grid_hit :: Widgets.asset_grid_hit
 Make_Float_Panel :: Core.Make_Float_Panel
 Float_Raise :: Core.Float_Raise
 Make_Flow_Container :: Widgets.Make_Flow_Container
@@ -619,6 +621,7 @@ Popup_Entry :: Core.Popup_Entry
 Popup_Is_Open :: Core.Popup_Is_Open
 Popup_Item :: Core.Popup_Item
 Popup_Menu_Add_Item :: Widgets.Popup_Menu_Add_Item
+Popup_Menu_Set_Items :: Widgets.Popup_Menu_Set_Items
 Popup_Menu_Close :: Core.Popup_Menu_Close
 Popup_Menu_Data :: Core.Popup_Menu_Data
 Popup_Menu_Open :: Widgets.Popup_Menu_Open

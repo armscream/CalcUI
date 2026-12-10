@@ -291,6 +291,29 @@ node_graph_set_ports :: proc(g: ^Core.GUI, id: Core.Widget_ID, node_id: Graph_No
 	Core.invalidate(g, id, Core.DIRTY_ALL)
 }
 
+// node_graph_toggle_port_components folds or unfolds a vector pin's channels.
+// Asking a channel pin folds its parent.
+node_graph_toggle_port_components :: proc(
+	g: ^Core.GUI,
+	id: Core.Widget_ID,
+	node_id: Graph_Node_ID,
+	port_id: Graph_Port_ID,
+) -> bool {
+	graph := node_graph_of(g, id)
+	node := node_graph_node_of(graph, node_id)
+	port := node_graph_port_of(graph, node_id, port_id)
+	if node == nil || port == nil {return false}
+	node_graph_undo_begin(g, id)
+	ok := Graph_Toggle_Components_Expanded(graph, node_id, port_id)
+	if !ok {
+		node_graph_undo_cancel(g, id)
+		return false
+	}
+	node_graph_undo_commit(g, id, "pin channels")
+	Core.invalidate(g, id, Core.DIRTY_ALL)
+	return true
+}
+
 node_graph_set_config_value :: proc(g: ^Core.GUI, id: Core.Widget_ID, node_id: Graph_Node_ID, key: string, value: Graph_Value) {
 	graph := node_graph_of(g, id)
 	node := node_graph_node_of(graph, node_id)
@@ -1090,6 +1113,7 @@ graph_port_desc_from_port :: proc(port: ^Graph_Port) -> Graph_Port_Desc {
 		default_value = port.default_value,
 		tooltip = port.tooltip,
 		visible = port.visible,
+		components_expanded = port.components_expanded,
 	}
 }
 
@@ -1631,6 +1655,17 @@ Graph_Inspector_Field_Kind_Of :: proc(value: Graph_Value) -> Graph_Inspector_Fie
 	return .Text
 }
 
+//* The drop-down options a config key was registered with. They live on the
+//* node type, not the instance, so a loaded graph needs no extra state.
+Graph_Config_Options_Of :: proc(graph: ^Node_Graph, node: ^Graph_Node, key: string) -> []string {
+	node_type := Graph_Node_Type_Of(graph, node)
+	if node_type == nil {return nil}
+	for &entry in node_type.config {
+		if entry.key == key {return entry.options}
+	}
+	return nil
+}
+
 //* == The actions ==
 
 //* An action of the inspector. The predicate says when the action applies
@@ -1800,8 +1835,13 @@ graph_inspector_build_node :: proc(
 	for entry in node.config {
 		if !Graph_Config_Relevant(graph, node, entry) {continue}
 		kind := Graph_Inspector_Field_Kind_Of(entry.value)
-		if entry.read_only {kind = .Read_Only}
-		graph_inspector_add_field(section, Graph_Inspector_Field{
+		options := Graph_Config_Options_Of(graph, node, entry.key)
+		if entry.read_only {
+			kind = .Read_Only
+		} else if len(options) > 0 {
+			kind = .Choice
+		}
+		field := Graph_Inspector_Field{
 			key = entry.key,
 			label = entry.key,
 			kind = kind,
@@ -1809,7 +1849,12 @@ graph_inspector_build_node :: proc(
 			value = entry.value,
 			enabled = !entry.read_only,
 			node_id = node.id,
-		}, allocator)
+		}
+		if kind == .Choice {
+			field.options = make([dynamic]string, 0, len(options), allocator)
+			for option in options do append(&field.options, graph_string_copy(option, allocator))
+		}
+		graph_inspector_add_field(section, field, allocator)
 	}
 
 	graph_inspector_build_pins(graph, node, desc, allocator)
@@ -1826,8 +1871,8 @@ graph_inspector_build_pins :: proc(
 ) {
 	custom := node.type_name == ""
 	shown := 0
-	for port in node.ports {
-		if !port.alive || !port.visible {continue}
+	for &port in node.ports {
+		if !Graph_Port_Shown(graph, node, &port) {continue}
 		if !custom && !Graph_Port_Is_Removable(graph, node.id, port.id) {continue}
 		shown += 1
 	}
@@ -1835,8 +1880,8 @@ graph_inspector_build_pins :: proc(
 
 	tab := graph_inspector_new_tab(desc, "pins", "Pins", allocator)
 	section := graph_inspector_new_section(tab, "pins", "Pins", allocator)
-	for port in node.ports {
-		if !port.alive || !port.visible {continue}
+	for &port in node.ports {
+		if !Graph_Port_Shown(graph, node, &port) {continue}
 		if !custom && !Graph_Port_Is_Removable(graph, node.id, port.id) {continue}
 
 		graph_inspector_add_field(section, Graph_Inspector_Field{

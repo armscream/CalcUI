@@ -115,6 +115,19 @@ asset_grid_selected :: proc(g: ^GUI, id: Widget_ID) -> int {
 	return d.state.selected
 }
 
+// asset_grid_hit returns the entry index under a point in the widget's
+// coordinate space, or -1. Drag-and-drop uses it to start a place from the
+// tile that was pressed, even before the grid's click selects it.
+asset_grid_hit :: proc(g: ^GUI, id: Widget_ID, p: Vec2) -> int {
+	d := asset_grid_data(g, id)
+	if d == nil || d.state == nil {return -1}
+	w := Widget_Get(g, id)
+	if w == nil {return -1}
+	content := asset_grid_content(g, w)
+	cols := asset_grid_columns(content)
+	return asset_grid_index_at(content, cols, d.state.scroll, p, len(d.state.entries))
+}
+
 asset_grid_set_selected :: proc(g: ^GUI, id: Widget_ID, index: int) {
 	d := asset_grid_data(g, id)
 	if d == nil || d.state == nil {return}

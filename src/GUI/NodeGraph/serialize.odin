@@ -199,6 +199,10 @@ Graph_Save :: proc(graph: ^Node_Graph, include_view: bool) -> string {
 			}
 			strings.write_string(&builder, " visible=")
 			graph_save_write_bool(&builder, port.visible)
+			if port.components_expanded {
+				strings.write_string(&builder, " components_expanded=")
+				graph_save_write_bool(&builder, true)
+			}
 			strings.write_string(&builder, " tooltip=")
 			graph_save_write_quoted(&builder, port.tooltip)
 			if port.default_value != nil {
@@ -817,6 +821,7 @@ graph_parse_port :: proc(graph: ^Node_Graph, line: ^Graph_Line, node_ids: ^map[u
 		capacity = capacity_value,
 		tooltip = graph_line_string_or(line, "tooltip", ""),
 		visible = graph_line_bool_or(line, "visible", true),
+		components_expanded = graph_line_bool_or(line, "components_expanded", false),
 	}
 	desc.colour = graph_line_colour_or(line, "colour", Core.Colour{})
 	if kind_name, has := graph_line_string(line, "default_kind"); has {

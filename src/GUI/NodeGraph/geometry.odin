@@ -98,7 +98,7 @@ Graph_Port_Type_Text :: proc(graph: ^Node_Graph, node_id: Graph_Node_ID, port_id
 Graph_Node_Data_Type :: proc(graph: ^Node_Graph, node: ^Graph_Node) -> string {
 	if node == nil {return ""}
 	for &port in node.ports {
-		if !port.alive || !port.visible {continue}
+		if !Graph_Port_Shown(graph, node, &port) {continue}
 		if port.port_kind != .Data {continue}
 		if port.type == "" {continue}
 		return port.type
@@ -160,7 +160,7 @@ Graph_Node_Rows :: proc(graph: ^Node_Graph, node: ^Graph_Node) -> Graph_Node_Lay
 	output_row := 0
 	for i in 0 ..< len(node.ports) {
 		port := &node.ports[i]
-		if !port.alive || !port.visible {continue}
+		if !Graph_Port_Shown(graph, node, port) {continue}
 		if layout.count >= len(layout.rows) {break}
 		side := Graph_Port_Direction_Side(port)
 		row := Graph_Node_Row{
@@ -257,7 +257,7 @@ Graph_Node_Width :: proc(graph: ^Node_Graph, node: ^Graph_Node) -> f32 {
 	input_width := f32(0)
 	output_width := f32(0)
 	for &port in node.ports {
-		if !port.alive || !port.visible {continue}
+		if !Graph_Port_Shown(graph, node, &port) {continue}
 		text := Graph_Port_Label(graph, node.id, port.id)
 		width := f32(len(text)) * metrics.pin_font_size * GRAPH_CHAR_WIDTH
 		if Graph_Port_Direction_Side(&port) == .Input {
@@ -293,7 +293,7 @@ Graph_Node_Height :: proc(graph: ^Node_Graph, node: ^Graph_Node) -> f32 {
 	rows := Graph_Node_Config_Rows(graph, node)
 	inputs, outputs := 0, 0
 	for &port in node.ports {
-		if !port.alive || !port.visible {continue}
+		if !Graph_Port_Shown(graph, node, &port) {continue}
 		if Graph_Port_Direction_Side(&port) == .Input {inputs += 1} else {outputs += 1}
 	}
 	rows += max(inputs, outputs)
@@ -328,7 +328,7 @@ Graph_Port_Position :: proc(graph: ^Node_Graph, node: ^Graph_Node, port_id: Grap
 		inputs := 0
 		row := 0
 		for &other in node.ports {
-			if !other.alive || !other.visible || other.direction != .Input {continue}
+			if !Graph_Port_Shown(graph, node, &other) || other.direction != .Input {continue}
 			if other.id == port_id {row = inputs}
 			inputs += 1
 		}
@@ -344,7 +344,7 @@ Graph_Port_Position :: proc(graph: ^Node_Graph, node: ^Graph_Node, port_id: Grap
 		count := 0
 		index := 0
 		for &other in node.ports {
-			if !other.alive || !other.visible {continue}
+			if !Graph_Port_Shown(graph, node, &other) {continue}
 			if Graph_Port_Direction_Side(&other) != side {continue}
 			if other.id == port_id {index = count}
 			count += 1
@@ -360,7 +360,7 @@ Graph_Port_Position :: proc(graph: ^Node_Graph, node: ^Graph_Node, port_id: Grap
 	side := Graph_Port_Direction_Side(port)
 	for i in 0 ..< len(node.ports) {
 		other := &node.ports[i]
-		if !other.alive || !other.visible {continue}
+		if !Graph_Port_Shown(graph, node, other) {continue}
 		if other.id == port_id {break}
 		if Graph_Port_Direction_Side(other) == side {row += 1}
 	}
@@ -404,8 +404,8 @@ Graph_Port_At_Position :: proc(graph: ^Node_Graph, pos: Core.Vec2, tolerance: f3
 	for i in 0 ..< count {
 		node := &graph.nodes[scratch[i]]
 		if !node.alive {continue}
-		for port in node.ports {
-			if !port.alive || !port.visible {continue}
+		for &port in node.ports {
+			if !Graph_Port_Shown(graph, node, &port) {continue}
 			centre := Graph_Port_Position_Of(graph, node, port.id)
 			dx := pos.x - centre.x
 			dy := pos.y - centre.y
@@ -1120,7 +1120,7 @@ Graph_Geometry_Ensure :: proc(graph: ^Node_Graph) {
 		cache.node_port_base[i] = port_total
 		count := 0
 		for &port in node.ports {
-			if !port.alive || !port.visible {continue}
+			if !Graph_Port_Shown(graph, node, &port) {continue}
 			count += 1
 		}
 		cache.node_port_count[i] = count
@@ -1134,7 +1134,7 @@ Graph_Geometry_Ensure :: proc(graph: ^Node_Graph) {
 		base := cache.node_port_base[i]
 		index := base
 		for &port in node.ports {
-			if !port.alive || !port.visible {continue}
+			if !Graph_Port_Shown(graph, node, &port) {continue}
 			cache.node_ports[index] = Graph_Port_Position(graph, node, port.id)
 			index += 1
 		}
@@ -1175,7 +1175,7 @@ cache_port_position :: proc(graph: ^Node_Graph, cache: ^Graph_Geometry_Cache, no
 	count := cache.node_port_count[node_index]
 	port_index := 0
 	for &port in node.ports {
-		if !port.alive || !port.visible {continue}
+		if !Graph_Port_Shown(graph, node, &port) {continue}
 		if port.id == port_id {
 			//* A cache that a port change outran is not trusted: the
 			//* position is worked out again instead of read past the end.

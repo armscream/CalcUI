@@ -56,6 +56,9 @@ Graph_Config_Entry :: struct {
 	// hidden_in_body keeps the entry out of the node body (it stays in the
 	// Inspector), so a long value cannot widen the node.
 	hidden_in_body: bool,
+	// options turns a string entry into a drop-down in the Inspector. The
+	// strings are borrowed from the registered node type, not owned.
+	options:   []string,
 }
 
 Graph_Port_Kind :: enum {
@@ -64,15 +67,16 @@ Graph_Port_Kind :: enum {
 }
 
 Graph_Port_Desc :: struct {
-	name:          string,
-	direction:     Graph_Port_Direction,
-	port_kind:     Graph_Port_Kind,
-	type:          string,
-	colour:        Core.Colour,
-	capacity:      i32,
-	default_value: Graph_Value,
-	tooltip:       string,
-	visible:       bool,
+	name:                string,
+	direction:           Graph_Port_Direction,
+	port_kind:           Graph_Port_Kind,
+	type:                string,
+	colour:              Core.Colour,
+	capacity:            i32,
+	default_value:       Graph_Value,
+	tooltip:             string,
+	visible:             bool,
+	components_expanded: bool,
 }
 
 Graph_Port_Policy :: struct {
@@ -176,6 +180,10 @@ Graph_Port :: struct {
 	// `component_of` invalid and `component` at -1.
 	component_of: Graph_Port_ID,
 	component:    i32,
+	// components_expanded unfolds a vector pin into its channel pins. A vector
+	// pin shows as one pin while folded; its channels show (and it hides) while
+	// unfolded. This field lives on the parent pin only.
+	components_expanded: bool,
 }
 
 Graph_Node_Kind :: enum {
@@ -517,7 +525,13 @@ Graph_Config_Free :: proc(entries: ^[dynamic]Graph_Config_Entry) {
 Graph_Config_Clone :: proc(entries: []Graph_Config_Entry) -> [dynamic]Graph_Config_Entry {
 	out: [dynamic]Graph_Config_Entry
 	for entry in entries {
-		append(&out, Graph_Config_Entry{key = strings.clone(entry.key), value = Graph_Value_Clone(entry.value), read_only = entry.read_only})
+		append(&out, Graph_Config_Entry{
+			key = strings.clone(entry.key),
+			value = Graph_Value_Clone(entry.value),
+			read_only = entry.read_only,
+			hidden_in_body = entry.hidden_in_body,
+			options = entry.options,
+		})
 	}
 	return out
 }
@@ -803,6 +817,80 @@ Graph_Components_Of :: proc(graph: ^Node_Graph, type_name: string) -> ^Graph_Typ
 	return nil
 }
 
+// Graph_Port_Has_Components reports whether a pin's type splits into channels.
+Graph_Port_Has_Components :: proc(graph: ^Node_Graph, port: ^Graph_Port) -> bool {
+	if port == nil || port.port_kind != .Data {return false}
+	return Graph_Components_Of(graph, port.type) != nil
+}
+
+// Graph_Port_Components_Expanded answers for a parent pin, or for the parent of
+// a channel pin. A parent also counts as unfolded while a channel carries a
+// wire, so a connected channel is never hidden.
+Graph_Port_Components_Expanded :: proc(graph: ^Node_Graph, node: ^Graph_Node, port: ^Graph_Port) -> bool {
+	if node == nil || port == nil {return false}
+	parent := port
+	if port.component_of.index != 0 {
+		parent = Node_Graph_Port_Of(graph, node.id, port.component_of)
+		if parent == nil {return false}
+	}
+	if parent.components_expanded {return true}
+	for &child in node.ports {
+		if !child.alive || child.component_of != parent.id {continue}
+		if child.connections > 0 {return true}
+	}
+	return false
+}
+
+// Graph_Port_Shown reports whether the editor draws a pin. A folded vector pin
+// shows alone, an unfolded one yields to its channels, and a pin that still
+// carries a wire stays shown so its wire has an endpoint.
+Graph_Port_Shown :: proc(graph: ^Node_Graph, node: ^Graph_Node, port: ^Graph_Port) -> bool {
+	if port == nil || !port.alive || !port.visible {return false}
+	if port.component_of.index != 0 {
+		return Graph_Port_Components_Expanded(graph, node, port)
+	}
+	if Graph_Port_Has_Components(graph, port) && Graph_Port_Components_Expanded(graph, node, port) {
+		return port.connections > 0
+	}
+	return true
+}
+
+// Graph_Set_Components_Expanded folds or unfolds a vector pin. Asking a channel
+// pin folds its parent. A type without channels is left alone.
+Graph_Set_Components_Expanded :: proc(
+	graph: ^Node_Graph,
+	node_id: Graph_Node_ID,
+	port_id: Graph_Port_ID,
+	expanded: bool,
+) -> bool {
+	node := Node_Graph_Node_Of(graph, node_id)
+	if node == nil {return false}
+	port := Node_Graph_Port_Of(graph, node_id, port_id)
+	if port == nil {return false}
+	if port.component_of.index != 0 {
+		port = Node_Graph_Port_Of(graph, node_id, port.component_of)
+		if port == nil {return false}
+	}
+	if !Graph_Port_Has_Components(graph, port) {return false}
+	port.components_expanded = expanded
+	Graph_Geometry_Invalidate(graph)
+	return true
+}
+
+// Graph_Toggle_Components_Expanded flips the fold state of a vector pin.
+Graph_Toggle_Components_Expanded :: proc(
+	graph: ^Node_Graph,
+	node_id: Graph_Node_ID,
+	port_id: Graph_Port_ID,
+) -> bool {
+	node := Node_Graph_Node_Of(graph, node_id)
+	if node == nil {return false}
+	port := Node_Graph_Port_Of(graph, node_id, port_id)
+	if port == nil {return false}
+	expanded := !Graph_Port_Components_Expanded(graph, node, port)
+	return Graph_Set_Components_Expanded(graph, node_id, port_id, expanded)
+}
+
 Graph_Node_Slot :: proc(graph: ^Node_Graph) -> ^Graph_Node {
 	index := 0
 	generation: u32 = 1
@@ -995,6 +1083,7 @@ Graph_Add_Port :: proc(node: ^Graph_Node, desc: Graph_Port_Desc) -> Graph_Port_I
 	port.default_value = Graph_Value_Clone(desc.default_value)
 	port.tooltip = strings.clone(desc.tooltip)
 	port.visible = desc.visible
+	port.components_expanded = desc.components_expanded
 	return port.id
 }
 

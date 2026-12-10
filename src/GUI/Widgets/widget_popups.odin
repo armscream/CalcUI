@@ -29,6 +29,19 @@ Popup_Menu_Add_Item :: proc(g: ^GUI, id: Widget_ID, text: string) {
 	invalidate(g, id, Dirty_Flags{.Visual})
 }
 
+//* Replaces the menu's items. The strings are borrowed; the caller owns them.
+Popup_Menu_Set_Items :: proc(g: ^GUI, id: Widget_ID, items: []string) {
+	w := Widget_Get(g, id)
+	if w == nil {return}
+	#partial switch &d in w.data {
+	case Popup_Menu_Data:
+		clear(&d.items)
+		for text in items do append(&d.items, Popup_Item{text = text})
+		if d.selected >= len(d.items) do d.selected = -1
+	}
+	invalidate(g, id, Dirty_Flags{.Visual, .Hit})
+}
+
 Popup_Menu_Open :: proc(g: ^GUI, id: Widget_ID) {
 	w := Widget_Get(g, id)
 	if w == nil {return}

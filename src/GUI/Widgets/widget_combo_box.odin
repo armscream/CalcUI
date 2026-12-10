@@ -124,6 +124,19 @@ combo_box_count :: proc(g: ^GUI, id: Widget_ID) -> int {
 	return len(d.items)
 }
 
+//* Replaces the combo's item list. The strings are borrowed; the caller owns
+//* them. Used by the inspector to list only the available LOD levels.
+combo_box_set_items :: proc(g: ^GUI, id: Widget_ID, items: []string) {
+	d := combo_box_data(g, id)
+	if d == nil { return }
+
+	clear(&d.items)
+	if d.popup != INVALID_WIDGET_ID { Popup_Menu_Set_Items(g, d.popup, items) }
+	for text in items do append(&d.items, Combo_Box_Item{text = text})
+	if d.selected >= len(d.items) do d.selected = -1
+	invalidate(g, id, Dirty_Flags{.Measure, .Visual})
+}
+
 combo_box_item_text :: proc(g: ^GUI, id: Widget_ID, index: int) -> string {
 	d := combo_box_data(g, id)
 	if d == nil || index < 0 || index >= len(d.items) { return "" }

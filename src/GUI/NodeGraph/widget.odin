@@ -79,6 +79,7 @@ Widget_Signals :: Core.Widget_Signals
 base_widget_opts :: Core.base_widget_opts
 combo_box_select :: Widgets.combo_box_select
 combo_box_selected :: Widgets.combo_box_selected
+combo_box_text :: Widgets.combo_box_text
 command_palette_data :: Core.command_palette_data
 content_rect :: Core.content_rect
 draw_outline :: Core.draw_outline
@@ -1242,7 +1243,7 @@ graph_pin_value_at :: proc(
 	zoom := graph_zoom_of(graph)
 	r := node_graph_node_screen_rect(graph, content, node)
 	for &port in node.ports {
-		if !port.alive || !port.visible {continue}
+		if !Graph_Port_Shown(graph, node, &port) {continue}
 		if port.direction != .Input || port.port_kind == .Exec {continue}
 		if port.connections > 0 || port.default_value == nil {continue}
 		if !graph_value_editable(port.default_value) {continue}
@@ -1970,8 +1971,30 @@ graph_right_down :: proc(
 	content: Rect,
 	pos: Vec2,
 ) {
-	//* A right click on empty canvas opens the creation menu there.
 	graph_point := node_graph_graph_pos(graph, content, pos)
+	//* A right click on a vector pin folds or unfolds its channels. Clicking a
+	//* channel pin folds its parent, so the gesture works while unfolded too.
+	port_node, port_id := graph_port_at_position(
+		graph,
+		graph_point,
+		PORT_HIT_TOLERANCE / graph_zoom_of(graph),
+	)
+	if port_id.index != 0 {
+		port := node_graph_port_of(graph, port_node, port_id)
+		target := port
+		if port != nil && port.component_of.index != 0 {
+			target = node_graph_port_of(graph, port_node, port.component_of)
+		}
+		if target != nil && Graph_Port_Has_Components(graph, target) {
+			node_graph_undo_begin(g, id)
+			Graph_Toggle_Components_Expanded(graph, port_node, port_id)
+			node_graph_undo_commit(g, id, "pin channels")
+			invalidate(g, id, DIRTY_ALL)
+			Event_Handled(g)
+			return
+		}
+	}
+	//* A right click on empty canvas opens the creation menu there.
 	if graph_node_at_position(graph, graph_point).index != 0 {return}
 	graph.menu_pos = graph_point
 	graph.menu_pending = false
@@ -2354,8 +2377,8 @@ graph_snap_wire_target :: proc(
 	for i in 0 ..< count {
 		node := &graph.nodes[scratch[i]]
 		if !node.alive {continue}
-		for port in node.ports {
-			if !port.alive || !port.visible {continue}
+		for &port in node.ports {
+			if !Graph_Port_Shown(graph, node, &port) {continue}
 			centre := Graph_Port_Position_Of(graph, node, port.id)
 			dx := point.x - centre.x
 			dy := point.y - centre.y
@@ -3664,7 +3687,12 @@ inspector_on_apply :: proc(g: ^GUI, id: Widget_ID) {
 	if !found {return}
 	graph := node_graph_of(g, data.graph)
 	if graph == nil {return}
-	text := inspector_text_of(g, binding.editor)
+	text := ""
+	if binding.kind == .Choice {
+		text = combo_box_text(g, binding.editor)
+	} else {
+		text = inspector_text_of(g, binding.editor)
+	}
 
 	#partial switch binding.source {
 	case .Node_Title:
