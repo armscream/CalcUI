@@ -292,6 +292,10 @@ Dock_Zone :: enum {
 	Center,
 }
 
+//* The number of dock zones a container can offer: the four edges and the
+//* middle.
+DOCK_ZONE_SLOTS :: 5
+
 MAX_DOCK_SLOTS :: 16
 MAX_TABS :: 16
 
@@ -795,6 +799,10 @@ Drag_State :: struct {
 	target:      Widget_ID,
 	tab_host:    Widget_ID,
 	zone:        Dock_Zone,
+	//* Which zones this target can actually take. A side split is left out
+	//* when the panel and the container cannot both meet their minimums on
+	//* that axis, so a narrow cell offers a tab instead of a slit.
+	zone_allowed: [DOCK_ZONE_SLOTS]bool,
 	kind:        Dock_Kind,
 	grab:        Vec2,
 	pos:         Vec2,

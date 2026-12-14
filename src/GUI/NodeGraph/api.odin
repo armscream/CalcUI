@@ -1607,6 +1607,10 @@ Graph_Inspector_Source :: enum {
 	Wire_Type,
 	Wire_Endpoints,
 	Action,
+	Reroute_Inputs,
+	Reroute_Output,
+	Reroute_Split,
+	Reroute_Clear,
 }
 
 Graph_Inspector_Field :: struct {
@@ -1857,8 +1861,107 @@ graph_inspector_build_node :: proc(
 		graph_inspector_add_field(section, field, allocator)
 	}
 
+	if node.kind != .Normal {
+		graph_inspector_build_reroute(graph, node, tab, allocator)
+	}
+
 	graph_inspector_build_pins(graph, node, desc, allocator)
 	graph_inspector_build_actions(graph, desc, allocator)
+}
+
+//* The text a reroute's input and output fields show. A dot answers with the
+//* type its port carries; a conversion lists its inputs and its output pin.
+graph_reroute_types_text :: proc(graph: ^Node_Graph, node: ^Graph_Node) -> (inputs: string, output: string) {
+	if node.kind == .Reroute_Dot {
+		for &port in node.ports {
+			if !port.alive || port.direction != .Both {continue}
+			type_name := Graph_Effective_Port_Type(graph, node.id, port.id)
+			return type_name, type_name
+		}
+		return "", ""
+	}
+	b := strings.builder_make(context.temp_allocator)
+	for &port in node.ports {
+		if !port.alive || !port.visible || port.direction != .Input || port.component_of.index != 0 {continue}
+		if strings.builder_len(b) > 0 {strings.write_string(&b, ", ")}
+		strings.write_string(&b, port.type)
+	}
+	for &port in node.ports {
+		if !port.alive || !port.visible || port.direction != .Output || port.component_of.index != 0 {continue}
+		output = port.type
+		break
+	}
+	if output == "" {output = node.reroute_output_type}
+	return strings.to_string(b), output
+}
+
+//* Whether the output of a reroute is unfolded into its channel pins.
+graph_reroute_output_expanded :: proc(graph: ^Node_Graph, node: ^Graph_Node) -> bool {
+	for &port in node.ports {
+		if !port.alive || port.direction != .Output || port.component_of.index != 0 {continue}
+		return port.components_expanded
+	}
+	return false
+}
+
+//* The fields of a reroute: the types it converts between, and the controls
+//* that split its output into channels or fold it back into a plain reroute.
+//* They sit in the Properties tab of the selected node.
+graph_inspector_build_reroute :: proc(
+	graph: ^Node_Graph,
+	node: ^Graph_Node,
+	tab: ^Graph_Inspector_Tab,
+	allocator := context.allocator,
+) {
+	inputs, output := graph_reroute_types_text(graph, node)
+	has_components := Graph_Components_Of(graph, output) != nil
+
+	section := graph_inspector_new_section(tab, "reroute", "Reroute", allocator)
+
+	graph_inspector_add_field(section, Graph_Inspector_Field{
+		key = "reroute_inputs",
+		label = "Inputs",
+		kind = .Text,
+		source = .Reroute_Inputs,
+		value = Graph_Value(inputs),
+		enabled = true,
+		node_id = node.id,
+		tooltip = "Comma separated types. Two or more values combine into the output.",
+	}, allocator)
+	graph_inspector_add_field(section, Graph_Inspector_Field{
+		key = "reroute_output",
+		label = "Output",
+		kind = .Text,
+		source = .Reroute_Output,
+		value = Graph_Value(output),
+		enabled = true,
+		node_id = node.id,
+		tooltip = "The type the output pin takes.",
+	}, allocator)
+
+	if has_components {
+		expanded := graph_reroute_output_expanded(graph, node)
+		graph_inspector_add_field(section, Graph_Inspector_Field{
+			key = "reroute_split",
+			label = expanded ? "Combine output" : "Split output",
+			kind = .Button,
+			source = .Reroute_Split,
+			enabled = true,
+			node_id = node.id,
+			tooltip = "Show the channels of the output as separate pins.",
+		}, allocator)
+	}
+	if node.kind == .Reroute_Convert {
+		graph_inspector_add_field(section, Graph_Inspector_Field{
+			key = "reroute_clear",
+			label = "Clear conversion",
+			kind = .Button,
+			source = .Reroute_Clear,
+			enabled = true,
+			node_id = node.id,
+			tooltip = "Fold the conversion back into a plain reroute.",
+		}, allocator)
+	}
 }
 
 //* The pins of a node. A custom node lists all of its ports, while a typed

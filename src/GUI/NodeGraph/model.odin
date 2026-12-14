@@ -1092,9 +1092,17 @@ Graph_Add_Port :: proc(node: ^Graph_Node, desc: Graph_Port_Desc) -> Graph_Port_I
 @(private)
 graph_add_split_port :: proc(graph: ^Node_Graph, node: ^Graph_Node, desc: Graph_Port_Desc) -> Graph_Port_ID {
 	parent := Graph_Add_Port(node, desc)
-	if desc.port_kind != .Data do return parent
+	graph_add_component_ports(graph, node, parent, desc)
+	return parent
+}
+
+// graph_add_component_ports materialises one scalar pin per channel of a pin's
+// type directly after it. A type with no registered components adds nothing.
+@(private)
+graph_add_component_ports :: proc(graph: ^Node_Graph, node: ^Graph_Node, parent: Graph_Port_ID, desc: Graph_Port_Desc) {
+	if desc.port_kind != .Data do return
 	spec := Graph_Components_Of(graph, desc.type)
-	if spec == nil do return parent
+	if spec == nil do return
 	for name, i in spec.components {
 		colour := desc.colour
 		if i < len(spec.colours) && spec.colours[i].a > 0 {colour = spec.colours[i]}
@@ -1112,7 +1120,41 @@ graph_add_split_port :: proc(graph: ^Node_Graph, node: ^Graph_Node, desc: Graph_
 			port.component = i32(i)
 		}
 	}
-	return parent
+}
+
+// graph_release_component_ports takes away the channel pins of a pin and the
+// wires they carry. The parent itself is left alone.
+@(private)
+graph_release_component_ports :: proc(graph: ^Node_Graph, node: ^Graph_Node, parent: Graph_Port_ID) {
+	for i := len(node.ports) - 1; i >= 0; i -= 1 {
+		port := &node.ports[i]
+		if !port.alive || port.component_of != parent {continue}
+		for w := len(graph.wires) - 1; w >= 0; w -= 1 {
+			wire := &graph.wires[w]
+			if !wire.alive {continue}
+			if (wire.from_node == node.id && wire.from_port == port.id) || (wire.to_node == node.id && wire.to_port == port.id) {
+				Graph_Wire_Release(graph, w)
+			}
+		}
+		Graph_Port_Release(graph, node, i)
+	}
+}
+
+// graph_ensure_component_ports makes the channel pins of a pin match its type.
+// Pins that already match, in order, keep their wires.
+@(private)
+graph_ensure_component_ports :: proc(graph: ^Node_Graph, node: ^Graph_Node, parent: Graph_Port_ID, desc: Graph_Port_Desc) {
+	spec := Graph_Components_Of(graph, desc.type)
+	if spec == nil do return
+	matched, children := 0, 0
+	for &port in node.ports {
+		if !port.alive || port.component_of != parent {continue}
+		if matched < len(spec.components) && port.name == spec.components[matched] {matched += 1}
+		children += 1
+	}
+	if children == len(spec.components) && matched == len(spec.components) {return}
+	graph_release_component_ports(graph, node, parent)
+	graph_add_component_ports(graph, node, parent, desc)
 }
 Graph_Set_Port_Properties :: proc(
 	graph: ^Node_Graph,
@@ -1746,6 +1788,16 @@ reroute_conversion_height :: proc(graph: ^Node_Graph, input_count: int) -> f32 {
 	return max(f32(REROUTE_CONVERT_HEIGHT), f32(rows - 1) * spacing + 16)
 }
 
+// reroute_output_pins is how many pins the output side shows when its component
+// pins are expanded: one per split channel, or a single combined pin when the
+// output type has no registered components.
+reroute_output_pins :: proc(graph: ^Node_Graph, output_type: string) -> int {
+	if spec := Graph_Components_Of(graph, output_type); spec != nil {
+		return max(len(spec.components), 1)
+	}
+	return 1
+}
+
 reroute_set_string :: proc(dst: ^string, value: string) {
 	copy := strings.clone(value)
 	if len(dst^) > 0 {delete(dst^)}
@@ -1756,6 +1808,7 @@ reroute_live_inputs :: proc(node: ^Graph_Node, ids: ^[16]Graph_Port_ID) -> int {
 	count := 0
 	for &port in node.ports {
 		if !port.alive || !port.visible || port.direction != .Input {continue}
+		if port.component_of.index != 0 {continue}
 		if count < len(ids) {ids[count] = port.id}
 		count += 1
 	}
@@ -1766,6 +1819,7 @@ reroute_live_outputs :: proc(node: ^Graph_Node, ids: ^[16]Graph_Port_ID) -> int 
 	count := 0
 	for &port in node.ports {
 		if !port.alive || !port.visible || port.direction != .Output {continue}
+		if port.component_of.index != 0 {continue}
 		if count < len(ids) {ids[count] = port.id}
 		count += 1
 	}
@@ -1915,13 +1969,14 @@ reroute_convert_from_dot :: proc(
 		if inputs[i].index == 0 {return false}
 	}
 
-	output := Graph_Add_Port(node, Graph_Port_Desc{
+	output := graph_add_split_port(graph, node, Graph_Port_Desc{
 		name = "Out",
 		direction = .Output,
 		port_kind = .Data,
 		type = output_type,
 		capacity = -1,
 		visible = true,
+		components_expanded = true,
 	})
 	if output.index == 0 {return false}
 
@@ -1952,9 +2007,11 @@ reroute_convert_from_dot :: proc(
 	reroute_set_string(&node.reroute_input_type, input_types[0])
 	reroute_set_string(&node.reroute_output_type, output_type)
 	node.kind = .Reroute_Convert
-	node.size = Core.Vec2{REROUTE_CONVERT_WIDTH, reroute_conversion_height(graph, len(input_types))}
+	rows := max(len(input_types), reroute_output_pins(graph, output_type))
+	node.size = Core.Vec2{REROUTE_CONVERT_WIDTH, reroute_conversion_height(graph, rows)}
 	node.min_size = node.size
 	node.max_size = node.size
+	Graph_Geometry_Invalidate(graph)
 	return true
 }
 
@@ -1990,13 +2047,14 @@ reroute_update_conversion :: proc(
 	if output_count > 0 {
 		output = outputs[0]
 	} else {
-		output = Graph_Add_Port(node, Graph_Port_Desc{
+		output = graph_add_split_port(graph, node, Graph_Port_Desc{
 			name = "Out",
 			direction = .Output,
 			port_kind = .Data,
 			type = output_type,
 			capacity = -1,
 			visible = true,
+			components_expanded = true,
 		})
 		if output.index == 0 {return false}
 	}
@@ -2025,6 +2083,14 @@ reroute_update_conversion :: proc(
 			port.capacity = -1
 		}
 	}
+
+	graph_ensure_component_ports(graph, node, output, Graph_Port_Desc{
+		direction = .Output,
+		port_kind = .Data,
+		type = output_type,
+		capacity = -1,
+		visible = true,
+	})
 
 	incoming: [64]int
 	incoming_count := 0
@@ -2092,9 +2158,11 @@ reroute_update_conversion :: proc(
 	reroute_set_string(&node.reroute_input_type, input_types[0])
 	reroute_set_string(&node.reroute_output_type, output_type)
 	node.kind = .Reroute_Convert
-	node.size = Core.Vec2{REROUTE_CONVERT_WIDTH, reroute_conversion_height(graph, len(input_types))}
+	rows := max(len(input_types), reroute_output_pins(graph, output_type))
+	node.size = Core.Vec2{REROUTE_CONVERT_WIDTH, reroute_conversion_height(graph, rows)}
 	node.min_size = node.size
 	node.max_size = node.size
+	Graph_Geometry_Invalidate(graph)
 	return true
 }
 
@@ -2147,6 +2215,12 @@ Graph_Clear_Reroute_Conversion :: proc(graph: ^Node_Graph, node_id: Graph_Node_I
 		if wire.from_node == node.id || wire.to_node == node.id {connections += 1}
 	}
 
+	//* Wires of the channel pins moved to the pin that stays, so taking the
+	//* channels away keeps them.
+	for i := 0; i < output_count; i += 1 {
+		graph_release_component_ports(graph, node, outputs[i])
+	}
+
 	for i := 0; i < released_input_count; i += 1 {
 		Graph_Port_Release(graph, node, released_inputs[i])
 	}
@@ -2170,6 +2244,7 @@ Graph_Clear_Reroute_Conversion :: proc(graph: ^Node_Graph, node_id: Graph_Node_I
 	node.size = Core.Vec2{REROUTE_DOT_SIZE, REROUTE_DOT_SIZE}
 	node.min_size = node.size
 	node.max_size = node.size
+	Graph_Geometry_Invalidate(graph)
 	return true
 }
 

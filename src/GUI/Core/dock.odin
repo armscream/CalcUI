@@ -19,10 +19,14 @@ TAB_PADDING :: 10
 //* The size of the close cross drawn in a closable tab, in pixels.
 TAB_CLOSE_SIZE :: 12
 //* How far from the edge of a container a drop still counts as "on that
-//* edge", as a fraction of the container's size.
+//* edge", as a fraction of the container's smaller side.
 DOCK_EDGE_FRACTION :: 0.25
 //* The smallest edge band, in pixels.
 DOCK_EDGE_MIN :: 24
+//* The most of the smaller side an edge band may take, so the two bands
+//* can never eat the middle: a narrow panel keeps a reachable centre (tab)
+//* zone instead of the edges meeting in the middle.
+DOCK_EDGE_MAX_FRACTION :: 0.4
 //* How far the pointer has to travel, in pixels, before a press on a
 //* title bar becomes a drag.
 DRAG_THRESHOLD :: 4
@@ -64,7 +68,7 @@ is_tab_of_host :: proc(g: ^GUI, id: Widget_ID) -> bool {
 	w := Widget_Get(g, id)
 	if w == nil || w.parent == INVALID_WIDGET_ID { return false }
 	p := Widget_Get(g, w.parent)
-	return p != nil && p.type == .Tabs
+	return p != nil && (p.type == .Tabs || p.type == .TabContainer)
 }
 
 //* True when the widget is a tab that is not showing. A hidden tab
@@ -196,33 +200,46 @@ tab_strip_width :: proc(g: ^GUI, host: ^Widget) -> f32 {
 
 //* == Zones ==
 
+//* The width of an edge band for a container. One size is used for all four
+//* edges, taken from the smaller side, so a narrow or wide panel offers the
+//* same set of zones instead of thin left/right and huge top/bottom bands.
+dock_edge_band :: proc(w, h: f32) -> f32 {
+	small := min(w, h)
+	if small <= 0 { return 0 }
+	band := max(small * DOCK_EDGE_FRACTION, DOCK_EDGE_MIN)
+	if limit := small * DOCK_EDGE_MAX_FRACTION; band > limit { band = limit }
+	return band
+}
+
 //* Which part of a container the pointer is over. The edges split the
 //* container, the middle merges the panel into it as a tab.
 dock_zone :: proc(container: Rect, p: Vec2) -> Dock_Zone {
 	if !rect_contains(container, p.x, p.y) { return .None }
 
-	w := max(container.w, 1)
-	h := max(container.h, 1)
-	dl := (p.x - container.x) / w
-	dr := (container.x + container.w - p.x) / w
-	dt := (p.y - container.y) / h
-	db := (container.y + container.h - p.y) / h
+	band := dock_edge_band(container.w, container.h)
+	dl := p.x - container.x
+	dr := container.x + container.w - p.x
+	dt := p.y - container.y
+	db := container.y + container.h - p.y
 
-	//* The closest edge wins, so a corner resolves to one direction
-	//* instead of two.
-	if dl <= dr && dl <= dt && dl <= db {
-		if dl * w <= max(DOCK_EDGE_MIN, w * DOCK_EDGE_FRACTION) { return .Left }
-	}
-	if dr <= dl && dr <= dt && dr <= db {
-		if dr * w <= max(DOCK_EDGE_MIN, w * DOCK_EDGE_FRACTION) { return .Right }
-	}
-	if dt <= dl && dt <= dr && dt <= db {
-		if dt * h <= max(DOCK_EDGE_MIN, h * DOCK_EDGE_FRACTION) { return .Top }
-	}
-	if db <= dl && db <= dr && db <= dt {
-		if db * h <= max(DOCK_EDGE_MIN, h * DOCK_EDGE_FRACTION) { return .Bottom }
-	}
-	return .Center
+	in_left := dl <= band
+	in_right := dr <= band
+	in_top := dt <= band
+	in_bottom := db <= band
+
+	//* Outside every edge band is the middle. Reading the zones from the
+	//* same band the preview draws keeps the two in step on any size.
+	if !in_left && !in_right && !in_top && !in_bottom { return .Center }
+
+	//* At a corner two bands meet: the closest edge in pixels wins, so a
+	//* corner resolves to one direction instead of two.
+	best := f32(1.0e30)
+	zone := Dock_Zone.None
+	if in_left && dl < best { best = dl; zone = .Left }
+	if in_right && dr < best { best = dr; zone = .Right }
+	if in_top && dt < best { best = dt; zone = .Top }
+	if in_bottom && db < best { best = db; zone = .Bottom }
+	return zone
 }
 
 //* The part of a container the drop zones are measured on. The strip
@@ -231,27 +248,184 @@ dock_zone :: proc(container: Rect, p: Vec2) -> Dock_Zone {
 dock_zone_container :: proc(g: ^GUI, container: Widget_ID) -> Rect {
 	w := Widget_Get(g, container)
 	if w == nil { return {} }
-	if w.type == .Tabs { return tabs_content_rect(w) }
+	if w.type == .Tabs || w.type == .TabContainer { return tabs_content_rect(w) }
 	return w.rect
 }
 
 dock_zone_for :: proc(g: ^GUI, container: Widget_ID, p: Vec2) -> Dock_Zone {
+	allowed := [DOCK_ZONE_SLOTS]bool{true, true, true, true, true}
+	return dock_zone_for_allowed(g, container, p, allowed)
+}
+
+//* dock_zone_for_allowed picks a zone from the ones the target can take. The
+//* strip of a tab host is always a tab when the middle is allowed.
+dock_zone_for_allowed :: proc(
+	g: ^GUI,
+	container: Widget_ID,
+	p: Vec2,
+	allowed: [DOCK_ZONE_SLOTS]bool,
+) -> Dock_Zone {
 	w := Widget_Get(g, container)
 	if w == nil { return .None }
-	if w.type == .Tabs {
+	if w.type == .Tabs || w.type == .TabContainer {
 		bar := tab_bar_rect(w)
 		if rect_contains(w.rect, p.x, p.y) && rect_contains(bar, p.x, p.y) {
-			return .Center
+			if allowed[dock_zone_index(.Center)] { return .Center }
 		}
 	}
-	return dock_zone(dock_zone_container(g, container), p)
+	return dock_zone_choose(dock_zone_container(g, container), p, allowed)
+}
+
+//* dock_zone_choose is the middle and edges but only among the zones that are
+//* allowed. A corner still resolves to one edge, and an edge that cannot take
+//* the drop falls back to the middle tab zone.
+dock_zone_choose :: proc(
+	container: Rect,
+	p: Vec2,
+	allowed: [DOCK_ZONE_SLOTS]bool,
+) -> Dock_Zone {
+	if !rect_contains(container, p.x, p.y) { return .None }
+
+	band := dock_edge_band(container.w, container.h)
+	dl := p.x - container.x
+	dr := container.x + container.w - p.x
+	dt := p.y - container.y
+	db := container.y + container.h - p.y
+
+	in_left := dl <= band
+	in_right := dr <= band
+	in_top := dt <= band
+	in_bottom := db <= band
+
+	//* Outside every edge band is the middle.
+	if !in_left && !in_right && !in_top && !in_bottom {
+		return allowed[dock_zone_index(.Center)] ? .Center : .None
+	}
+
+	//* At a corner two bands meet: the closest allowed edge in pixels wins.
+	best := f32(1.0e30)
+	zone := Dock_Zone.None
+	if in_left && allowed[dock_zone_index(.Left)] && dl < best {
+		best = dl
+		zone = .Left
+	}
+	if in_right && allowed[dock_zone_index(.Right)] && dr < best {
+		best = dr
+		zone = .Right
+	}
+	if in_top && allowed[dock_zone_index(.Top)] && dt < best {
+		best = dt
+		zone = .Top
+	}
+	if in_bottom && allowed[dock_zone_index(.Bottom)] && db < best {
+		best = db
+		zone = .Bottom
+	}
+	if zone != .None { return zone }
+
+	//* The edge under the pointer cannot split here, so the drop is a tab.
+	if allowed[dock_zone_index(.Center)] { return .Center }
+	return .None
+}
+
+//* dock_axis_preferred is the size the layout solver asks a widget to take
+//* along an axis: a manual size when it keeps one, its preferred size
+//* otherwise. It matches what axis_solve uses.
+dock_axis_preferred :: proc(c: ^Widget, horizontal: bool) -> f32 {
+	if keeps_size(c, horizontal) { return manual_size_of(c, horizontal) }
+	return layout_constraint(c, horizontal).preferred
+}
+
+//* dock_split_fits says whether splitting `container` along `axis` leaves room
+//* for both the panel and whatever the container already holds at their
+//* minimum sizes. It mirrors the sizes plan_split would produce.
+dock_split_fits :: proc(
+	g: ^GUI,
+	panel, container: Widget_ID,
+	axis: Split_Direction,
+) -> bool {
+	p := Widget_Get(g, panel)
+	c := Widget_Get(g, container)
+	if p == nil || c == nil { return false }
+
+	horizontal := axis == .Horizontal
+	space := horizontal ? c.rect.w : c.rect.h
+	if space <= 0 { return false }
+
+	total := dock_axis_preferred(p, horizontal)
+
+	//* An empty box or split takes the panel as a fill, so only the panel
+	//* itself has to fit.
+	empty_fill := c.first_child == INVALID_WIDGET_ID &&
+		c.type != .Panel && c.type != .Tabs && c.type != .TabContainer &&
+		c.rect.w >= p.min_size.x && c.rect.h >= p.min_size.y
+	if empty_fill { return true }
+
+	if c.type == .Split && split_direction(c) == axis {
+		//* The panel joins the existing slices of a split on the same axis.
+		child := c.first_child
+		for child != INVALID_WIDGET_ID {
+			ch := Widget_Get(g, child)
+			if ch == nil { break }
+			if child != panel && !ch.absolute {
+				total += dock_axis_preferred(ch, horizontal)
+			}
+			child = ch.next_sibling
+		}
+	} else {
+		//* A new split wraps the whole container and the panel.
+		total += dock_axis_preferred(c, horizontal)
+	}
+	return total <= space
+}
+
+//* dock_fill_fits mirrors plan_fill: a drop into a free gap of a layout box
+//* takes that gap without competing with any minimum.
+dock_fill_fits :: proc(g: ^GUI, panel, container: Widget_ID, p: Vec2) -> bool {
+	pw := Widget_Get(g, panel)
+	c := Widget_Get(g, container)
+	if pw == nil || c == nil { return false }
+	if c.first_child == INVALID_WIDGET_ID { return false }
+	if c.type != .Split && c.type != .VBox && c.type != .HBox { return false }
+
+	space, count := container_free_space(g, container)
+	for i in 0 ..< count {
+		if !rect_contains(space[i], p.x, p.y) { continue }
+		if space[i].w >= pw.min_size.x && space[i].h >= pw.min_size.y { return true }
+	}
+	return false
+}
+
+//* dock_zones_allowed is the set of zones the target offers for this panel.
+//* The middle is a tab when there is a host. An edge is offered only when a
+//* split or a free gap on its axis can fit the panel, so a side that would
+//* compete for space is not offered at all.
+dock_zones_allowed :: proc(
+	g: ^GUI,
+	panel, container: Widget_ID,
+	center_ok: bool,
+	p: Vec2,
+) -> [DOCK_ZONE_SLOTS]bool {
+	allowed := [DOCK_ZONE_SLOTS]bool{}
+	allowed[dock_zone_index(.Center)] = center_ok
+
+	fill := dock_fill_fits(g, panel, container, p)
+	horizontal := fill || dock_split_fits(g, panel, container, .Horizontal)
+	vertical := fill || dock_split_fits(g, panel, container, .Vertical)
+
+	allowed[dock_zone_index(.Left)] = horizontal
+	allowed[dock_zone_index(.Right)] = horizontal
+	allowed[dock_zone_index(.Top)] = vertical
+	allowed[dock_zone_index(.Bottom)] = vertical
+	return allowed
 }
 
 //* The rects a container offers: the four edges split it, the middle
 //* merges a panel into it.
 dock_zone_rects :: proc(container: Rect, out: ^[5]Rect) -> int {
-	ew := container.w * DOCK_EDGE_FRACTION
-	eh := container.h * DOCK_EDGE_FRACTION
+	e := dock_edge_band(container.w, container.h)
+	ew := e
+	eh := e
 	out[0] = Rect{x = container.x, y = container.y, w = container.w, h = eh}
 	out[1] = Rect{x = container.x, y = container.y + container.h - eh, w = container.w, h = eh}
 	out[2] = Rect{x = container.x, y = container.y, w = ew, h = container.h}
@@ -344,7 +518,7 @@ container_free_space :: proc(g: ^GUI, id: Widget_ID) -> (rects: [MAX_FREE_PIECES
 	//* The strip of a tab host is not part of it: the strip holds the
 	//* tabs, so a panel dropped on it is a tab and not a fill.
 	base := w.rect
-	if w.type == .Tabs { base = tabs_content_rect(w) }
+	if w.type == .Tabs || w.type == .TabContainer { base = tabs_content_rect(w) }
 	if base.w <= 0 || base.h <= 0 { return }
 
 	pieces: [MAX_FREE_PIECES]Rect
@@ -409,7 +583,7 @@ plan_fill_empty :: proc(g: ^GUI, plan: ^Dock_Plan, panel, container: Widget_ID) 
 	p := Widget_Get(g, panel)
 	c := Widget_Get(g, container)
 	if p == nil || c == nil { return false }
-	if c.type == .Panel || c.type == .Tabs { return false }
+	if c.type == .Panel || c.type == .Tabs || c.type == .TabContainer { return false }
 	if c.first_child != INVALID_WIDGET_ID { return false }
 	if c.rect.w < p.min_size.x || c.rect.h < p.min_size.y { return false }
 
@@ -428,6 +602,13 @@ plan_fill :: proc(g: ^GUI, plan: ^Dock_Plan, panel, container: Widget_ID, p: Vec
 	c := Widget_Get(g, container)
 	if pw == nil || c == nil { return false }
 	if c.first_child == INVALID_WIDGET_ID { return false }
+
+	//* Free space only exists in a layout box. A window or a tab host
+	//* splits or takes tabs instead, so a drop never fills a gap inside a
+	//* panel's own content.
+	if c.type != .Split && c.type != .VBox && c.type != .HBox {
+		return false
+	}
 
 	space, count := container_free_space(g, container)
 	if count == 0 { return false }
@@ -632,7 +813,7 @@ plan_tabs :: proc(g: ^GUI, plan: ^Dock_Plan, panel, container: Widget_ID) {
 
 	if plan_fill_empty(g, plan, panel, container) { return }
 
-	if c.type == .Tabs {
+	if c.type == .Tabs || c.type == .TabContainer {
 		plan.create_tabs = false
 		plan.tab_host = container
 		plan.tab_bar = tab_bar_rect(c)
@@ -973,7 +1154,7 @@ set_active_tab :: proc(g: ^GUI, tabs, tab: Widget_ID) {
 //* other widgets is left alone.
 is_drop_container :: proc(w: ^Widget) -> bool {
 	#partial switch w.type {
-	case .Split, .Tabs, .VBox, .HBox:
+	case .Split, .Tabs, .TabContainer, .VBox, .HBox:
 		return true
 	case .Panel:
 		return w.draggable
@@ -995,6 +1176,15 @@ drop_target_in :: proc(g: ^GUI, dragged, id: Widget_ID, p: Vec2) -> Widget_ID {
 	//* A tab is not a container: the host that holds it is the one that
 	//* takes the drop.
 	if is_tab_of_host(g, id) { return INVALID_WIDGET_ID }
+
+	//* A draggable panel is a docking leaf: the panel as a whole is the
+	//* target, and nothing inside it ever offers a zone. This keeps the
+	//* drop zones on the panel instead of on whatever widget happens to be
+	//* under the pointer.
+	if w.type == .Panel && w.draggable {
+		if rect_contains(w.rect, p.x, p.y) { return id }
+		return INVALID_WIDGET_ID
+	}
 
 	// Children first: the deepest container wins.
 	found := INVALID_WIDGET_ID
@@ -1030,6 +1220,14 @@ tab_host_in :: proc(g: ^GUI, dragged, id: Widget_ID, p: Vec2) -> Widget_ID {
 	//* one more of its tabs.
 	if is_tab_of_host(g, id) { return INVALID_WIDGET_ID }
 
+	//* A draggable panel is a leaf: it can become a tab host itself, but
+	//* nothing inside it is one. A tab child never reaches this point: the
+	//* check above defers it to its host.
+	if w.type == .Panel && w.draggable {
+		if rect_contains(w.rect, p.x, p.y) { return id }
+		return INVALID_WIDGET_ID
+	}
+
 	found := INVALID_WIDGET_ID
 	child := w.first_child
 	for child != INVALID_WIDGET_ID {
@@ -1045,7 +1243,7 @@ tab_host_in :: proc(g: ^GUI, dragged, id: Widget_ID, p: Vec2) -> Widget_ID {
 	if rect_contains(w.rect, p.x, p.y) {
 		//* A tab host always takes tabs. A plain panel only does when
 		//* it is draggable, which makes it a window.
-		if w.type == .Tabs { return id }
+		if w.type == .Tabs || w.type == .TabContainer { return id }
 		if w.type == .Panel && w.draggable { return id }
 	}
 	return INVALID_WIDGET_ID

@@ -300,7 +300,12 @@ draw_drag_overlay :: proc(g: ^GUI) {
 	plan := &g.drag.plan
 
 	if t := Widget_Get(g, g.drag.target); t != nil {
-		draw_dock_zone(g, dock_zone_container(g, g.drag.target), g.drag.zone)
+		draw_dock_zone_allowed(
+			g,
+			dock_zone_container(g, g.drag.target),
+			g.drag.zone,
+			g.drag.zone_allowed,
+		)
 	}
 
 	for i in 0 ..< plan.other_count {
@@ -365,11 +370,24 @@ draw_drag_overlay :: proc(g: ^GUI) {
 }
 
 draw_dock_zone :: proc(g: ^GUI, rect: Rect, zone: Dock_Zone) {
+	allowed := [DOCK_ZONE_SLOTS]bool{true, true, true, true, true}
+	draw_dock_zone_allowed(g, rect, zone, allowed)
+}
+
+//* draw_dock_zone_allowed draws only the zones the target can take. The one
+//* the pointer is in is left to the plan preview.
+draw_dock_zone_allowed :: proc(
+	g: ^GUI,
+	rect: Rect,
+	zone: Dock_Zone,
+	allowed: [DOCK_ZONE_SLOTS]bool,
+) {
 	rects: [5]Rect
 	n := dock_zone_rects(rect, &rects)
 	active := dock_zone_index(zone)
 	for i in 0 ..< n {
 		if i == active {continue}
+		if !allowed[i] {continue}
 		draw_quad(
 			g.target,
 			rects[i],

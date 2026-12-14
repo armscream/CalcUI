@@ -322,19 +322,22 @@ Graph_Port_Position :: proc(graph: ^Node_Graph, node: ^Graph_Node, port_id: Grap
 		return Core.Vec2{node.pos.x + node.size.x * 0.5, node.pos.y + node.size.y * 0.5}
 	}
 	if node.kind == .Reroute_Convert {
-		if port.direction == .Output {
-			return Core.Vec2{node.pos.x + node.size.x, node.pos.y + node.size.y * 0.5}
-		}
-		inputs := 0
+		//* Inputs and outputs spread vertically by their shown index, so a converted
+		//* reroute can expose split component output pins without overlap.
+		side := Graph_Port_Direction_Side(port)
+		count := 0
 		row := 0
 		for &other in node.ports {
-			if !Graph_Port_Shown(graph, node, &other) || other.direction != .Input {continue}
-			if other.id == port_id {row = inputs}
-			inputs += 1
+			if !Graph_Port_Shown(graph, node, &other) {continue}
+			if Graph_Port_Direction_Side(&other) != side {continue}
+			if other.id == port_id {row = count}
+			count += 1
 		}
-		span := f32(max(inputs, 1) - 1) * metrics.port_spacing
+		span := f32(max(count, 1) - 1) * metrics.port_spacing
 		y := node.pos.y + node.size.y * 0.5 - span * 0.5 + f32(row) * metrics.port_spacing
-		return Core.Vec2{node.pos.x, y}
+		x := node.pos.x
+		if side == .Output {x += node.size.x}
+		return Core.Vec2{x, y}
 	}
 	width := Graph_Node_Width(graph, node)
 	if node.collapsed {

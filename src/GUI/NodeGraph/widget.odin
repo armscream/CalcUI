@@ -1122,33 +1122,47 @@ graph_draw_node_ports :: proc(
 		half := max((r.w - 24 * zoom) * 0.5, 1)
 		inset := 12 * zoom
 		if is_component {inset += metrics.port_size * zoom}
+
+		//* An unconnected input pin shows its default as a small field. When the
+		//* row also carries an output the field moves to the inner half of the
+		//* input side so it never collides with the output label.
+		show_value := row.side == .Input && port.connections == 0 && port.default_value != nil
+		colliding := row.side == .Input && row.row < layout.output_rows
+		label_w := half
+		if colliding && show_value {label_w = max(half * 0.5 - 4 * zoom, 1)}
 		label_rect := Rect{
 			x = r.x + inset,
 			y = centre.y - metrics.port_spacing * zoom * 0.5,
-			w = half,
+			w = label_w,
 			h = metrics.port_spacing * zoom,
 		}
 		if row.side == .Output {
 			label_rect.x = r.x + r.w - inset - half
+			label_rect.w = half
 		}
 		draw_text(g, port_style, label, label_rect, colour)
 
-		//* An unconnected input pin shows its default as a small field on the
-		//* side of the row the output would take, so the value reads at the
-		//* pin. A click edits it in place.
-		if row.side == .Input && port.connections == 0 && port.default_value != nil &&
-		   layout.output_rows <= row.row {
-			graph_draw_pin_value(g, graph, node, port, r, metrics, zoom, label_style, centre.y)
+		if show_value {
+			graph_draw_pin_value(g, graph, node, port, r, metrics, zoom, label_style, centre.y, colliding)
 		}
 	}
 }
 
 //* The row a pin value field takes: the half opposite the label, matching the
 //* room an output label of the same row would use.
-graph_pin_value_row_rect :: proc(r: Rect, metrics: Graph_Metrics, zoom, centre_y: f32) -> Rect {
+graph_pin_value_row_rect :: proc(
+	r: Rect,
+	metrics: Graph_Metrics,
+	zoom, centre_y: f32,
+	colliding := false,
+) -> Rect {
 	spacing := metrics.port_spacing * zoom
 	half := max((r.w - 24 * zoom) * 0.5, 1)
 	inset := 12 * zoom
+	if colliding {
+		w := max(half * 0.5, 1)
+		return Rect{x = r.x + inset + half - w, y = centre_y - spacing * 0.5, w = w, h = spacing}
+	}
 	return Rect{x = r.x + r.w - inset - half, y = centre_y - spacing * 0.5, w = half, h = spacing}
 }
 
@@ -1189,12 +1203,13 @@ graph_draw_pin_value :: proc(
 	zoom: f32,
 	text_style: Text_Style,
 	centre_y: f32,
+	colliding := false,
 ) {
 	buf: [96]u8
 	text, ok := graph_value_to_text(buf[:], port.default_value)
 	if !ok || len(text) == 0 {return}
 
-	row := graph_pin_value_row_rect(r, metrics, zoom, centre_y)
+	row := graph_pin_value_row_rect(r, metrics, zoom, centre_y, colliding)
 	box := graph_pin_value_box_rect(row, zoom)
 	hovered := graph.hover_value_node == node.id && graph.hover_value_port == port.id
 	bg := graph_value_fill_colour
@@ -1251,9 +1266,10 @@ graph_pin_value_at :: proc(
 		for &item in layout.rows[:layout.count] {
 			if item.kind == .Pin && item.port_id == port.id {row = item.row; break}
 		}
-		if row < 0 || row < layout.output_rows {continue}
+		if row < 0 {continue}
+		colliding := row < layout.output_rows
 		centre := node_graph_screen_pos(graph, content, Graph_Port_Position(graph, node, port.id))
-		rect := graph_pin_value_row_rect(r, metrics, zoom, centre.y)
+		rect := graph_pin_value_row_rect(r, metrics, zoom, centre.y, colliding)
 		if rect_contains(rect, point.x, point.y) {return port.id, true}
 	}
 	return INVALID_GRAPH_PORT_ID, false
@@ -1277,9 +1293,15 @@ graph_open_value_edit :: proc(
 	zoom := graph_zoom_of(graph)
 	r := node_graph_node_screen_rect(graph, content, node)
 	centre := node_graph_screen_pos(graph, content, Graph_Port_Position(graph, node, port.id))
+	layout := Graph_Node_Rows(graph, node)
+	row := -1
+	for &item in layout.rows[:layout.count] {
+		if item.kind == .Pin && item.port_id == port.id {row = item.row; break}
+	}
+	colliding := row >= 0 && row < layout.output_rows
 	//* The editor covers exactly the drawn field, so the value text and the
 	//* caret do not move or change size when the edit opens.
-	rect := graph_pin_value_box_rect(graph_pin_value_row_rect(r, metrics, zoom, centre.y), zoom)
+	rect := graph_pin_value_box_rect(graph_pin_value_row_rect(r, metrics, zoom, centre.y, colliding), zoom)
 	inset := graph_pin_value_text_inset(zoom)
 	font_size := clamp(metrics.pin_font_size * zoom, 7, 34)
 
@@ -3709,6 +3731,12 @@ inspector_on_apply :: proc(g: ^GUI, id: Widget_ID) {
 		}
 	case .Region_Title:
 		node_graph_set_region_title(g, data.graph, binding.region_id, text)
+	case .Reroute_Inputs, .Reroute_Output:
+		inspector_apply_reroute_types(g, data, graph, binding)
+	case .Reroute_Split:
+		inspector_apply_reroute_split(g, data, graph, binding)
+	case .Reroute_Clear:
+		node_graph_clear_reroute_conversion(g, data.graph, binding.node_id)
 	}
 	inspector_rebuild_after_change(g, data, graph)
 }
@@ -3775,6 +3803,84 @@ inspector_on_action :: proc(g: ^GUI, id: Widget_ID) {
 	if graph == nil {return}
 	node_graph_inspector_action_invoke(g, data.graph, binding.key)
 	inspector_rebuild_after_change(g, data, node_graph_of(g, data.graph))
+}
+
+//* The text a field of an inspector holds, found by its source rather than by
+//* the widget that was pressed. A reroute reads its two type fields together.
+inspector_field_text :: proc(g: ^GUI, data: ^Node_Graph_Inspector_State, source: Graph_Inspector_Source) -> string {
+	for _, binding in data.bindings {
+		if binding.source != source {continue}
+		if binding.editor == INVALID_WIDGET_ID {continue}
+		return inspector_text_of(g, binding.editor)
+	}
+	return ""
+}
+
+//* The type names a field lists, one per comma. The slice borrows the text of
+//* the field, so it only lives for the frame.
+inspector_type_names :: proc(text: string) -> []string {
+	parts := strings.split(text, ",", context.temp_allocator)
+	defer delete(parts, context.temp_allocator)
+	names := make([dynamic]string, 0, len(parts), context.temp_allocator)
+	for part in parts {
+		name := strings.trim_space(part)
+		if name == "" {continue}
+		append(&names, name)
+	}
+	return names[:]
+}
+
+//* Converts a reroute from the types its two fields show. The graph checks
+//* the result against the wires before it changes anything.
+inspector_apply_reroute_types :: proc(
+	g: ^GUI,
+	data: ^Node_Graph_Inspector_State,
+	graph: ^Node_Graph,
+	binding: Inspector_Binding,
+) {
+	inputs := inspector_type_names(inspector_field_text(g, data, .Reroute_Inputs))
+	output := strings.trim_space(inspector_field_text(g, data, .Reroute_Output))
+	if output == "" {return}
+	single: [1]string
+	if len(inputs) == 0 {
+		single[0] = output
+		inputs = single[:]
+	}
+	node_graph_set_reroute_conversion_types(g, data.graph, binding.node_id, inputs, output)
+}
+
+//* Splits or folds the output of a reroute. A dot is converted first when it
+//* has an output type, so the split lands on a conversion.
+inspector_apply_reroute_split :: proc(
+	g: ^GUI,
+	data: ^Node_Graph_Inspector_State,
+	graph: ^Node_Graph,
+	binding: Inspector_Binding,
+) {
+	node := node_graph_node_of(graph, binding.node_id)
+	if node == nil {return}
+	expanded := !graph_reroute_output_expanded(graph, node)
+	if node.kind == .Reroute_Dot {
+		if !expanded {return}
+		inputs := inspector_type_names(inspector_field_text(g, data, .Reroute_Inputs))
+		output := strings.trim_space(inspector_field_text(g, data, .Reroute_Output))
+		if output == "" {return}
+		single: [1]string
+		if len(inputs) == 0 {
+			single[0] = output
+			inputs = single[:]
+		}
+		if !node_graph_set_reroute_conversion_types(g, data.graph, binding.node_id, inputs, output) {return}
+		node = node_graph_node_of(graph, binding.node_id)
+		if node == nil {return}
+	}
+	for &port in node.ports {
+		if !port.alive || port.direction != .Output || port.component_of.index != 0 {continue}
+		port.components_expanded = expanded
+		Graph_Geometry_Invalidate(graph)
+		Core.invalidate(g, data.graph, DIRTY_ALL)
+		return
+	}
 }
 
 //* Builds the fields again after a value changed.

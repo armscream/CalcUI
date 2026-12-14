@@ -552,6 +552,7 @@ begin_drag :: proc(g: ^GUI, id: Widget_ID, p: Vec2, grab: Vec2, global: Vec2) ->
 	g.drag.target = INVALID_WIDGET_ID
 	g.drag.tab_host = INVALID_WIDGET_ID
 	g.drag.zone = .None
+	g.drag.zone_allowed = {true, true, true, true, true}
 	g.drag.kind = .None
 	g.drag.swap = false
 	g.drag.float_index = float_of(g, id)
@@ -600,8 +601,11 @@ drag_refresh :: proc(g: ^GUI, global: Vec2) {
 
 	container := g.drag.target
 	zone := Dock_Zone.None
+	allowed := [DOCK_ZONE_SLOTS]bool{}
 	if container != INVALID_WIDGET_ID {
-		zone = dock_zone_for(g, container, local)
+		center_ok := g.drag.tab_host != INVALID_WIDGET_ID
+		allowed = dock_zones_allowed(g, g.drag.widget, container, center_ok, local)
+		zone = dock_zone_for_allowed(g, container, local, allowed)
 	}
 	if zone == .Center {
 		if g.drag.tab_host != INVALID_WIDGET_ID {
@@ -611,6 +615,7 @@ drag_refresh :: proc(g: ^GUI, global: Vec2) {
 		}
 	}
 
+	g.drag.zone_allowed = allowed
 	g.drag.zone = zone
 	g.drag.swap = .Ctrl in g.mods
 	g.drag.plan = dock_plan(g, g.drag.widget, container, zone, g.drag.swap, local)
